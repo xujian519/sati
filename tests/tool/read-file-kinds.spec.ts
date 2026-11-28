@@ -41,7 +41,7 @@ function makeTestPdf(pageCount: number): Buffer {
       const page = doc.addPage([0, 0, 200, 200], 0, {}, `BT /F1 12 Tf 10 180 Td (page ${index + 1}) Tj ET`);
       doc.insertPage(index, page);
     }
-    return Buffer.from(doc.saveToBuffer().asUint8Array());
+    return Buffer.from(doc.saveToBuffer({}).asUint8Array());
   } finally {
     doc.destroy();
   }

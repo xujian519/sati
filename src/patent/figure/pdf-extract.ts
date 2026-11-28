@@ -136,7 +136,7 @@ function resolvePageNumbers(requested: number[] | undefined, totalPages: number,
 }
 
 function extractPageTextBlocks(page: mupdf.Page): PdfTextBlock[] {
-  const structured = page.toStructuredText();
+  const structured = page.toStructuredText({});
   try {
     const raw = JSON.parse(structured.asJSON()) as {
       blocks?: {
