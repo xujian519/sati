@@ -118,10 +118,17 @@ stages:
     strategy: chain
     atom: claim-embodiment-mapper
     description: 权利要求-实施例覆盖矩阵：校验每个权利要求特征有实施例支撑（缺口反馈给说明书撰写）
+  - id: spec_outline
+    strategy: chain
+    description: 说明书分段规划：输出每节（技术领域/背景/发明内容/附图说明/实施方式/摘要）的要点、引用权项与附图编号、以及段落级写作顺序（收口模式；不写正文）
+  - id: spec_outline_approval
+    strategy: chain
+    atom: approval-gate
+    description: HITL：确认说明书分段规划（编号选择：1=确认/2=修改/3=退回/4=其他意见）
   - id: draft_spec
     strategy: chain
     atom: draft-spec
-    description: 撰写说明书七部分（技术领域/背景/发明内容/附图说明/实施方式/摘要）+ 确定性合规校验
+    description: 按已确认的分段规划撰写说明书七部分（技术领域/背景/发明内容/附图说明/实施方式/摘要）+ 确定性合规校验
   - id: slop_clean
     strategy: chain
     atom: slop-gate

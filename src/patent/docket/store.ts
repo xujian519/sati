@@ -44,7 +44,14 @@ export type ArchiveRevisionInput = {
   caseId: string;
   round: number;
   /** 本轮修订记录（recordRevision 刚写入的那一条）。 */
-  revision: { round: number; at: string; answered: string[]; notes?: string };
+  revision: {
+    round: number;
+    at: string;
+    answered: string[];
+    notes?: string;
+    summary?: { changed: string; why: string; impact: string };
+    supersedes?: number;
+  };
   /** 阶段产物：name → 文本内容（name 仅做展示与文件命名清洗）。 */
   artifacts: Array<{ name: string; content: string }>;
   /** 案卷目录（dockets 根，归档写 `<docketsDir>/revisions/<caseId>/round-N/`）。 */

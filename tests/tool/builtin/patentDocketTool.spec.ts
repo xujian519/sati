@@ -39,7 +39,7 @@ test("create → get 跨调用持久化，缺 caseType fail-closed", async () =>
       ctx,
     );
     assert.match(textOf(created), /已立案并持久化/);
-    assert.match(textOf(created), /⏳ g1: 缺少实验数据/);
+    assert.match(textOf(created), /⏳ g1 \[substantive\/ask_human\/blocking\]: 缺少实验数据/);
 
     const got = await tool.execute({ action: "get", caseId: "d1" }, ctx);
     assert.match(textOf(got), /轮次: 0\/3/);
@@ -68,7 +68,7 @@ test("triage 派工：draft → revise（带未决清单）", async () => {
     await tool.execute({ action: "set_gaps", caseId: "d2", gaps: [{ id: "g1", question: "问题一" }] }, ctx);
     const revise = await tool.execute({ action: "triage", caseId: "d2" }, ctx);
     assert.match(textOf(revise), /分诊 → revise（第 1 轮）/);
-    assert.match(textOf(revise), /- g1: 问题一/);
+    assert.match(textOf(revise), /- g1 \[substantive\/ask_human\/blocking\]: 问题一/);
   });
 });
 
@@ -99,6 +99,7 @@ test("record_revision：回答缺口 + 归档产物到 revisions/round-1/", asyn
         answered: ["g1"],
         notes: "补充实验数据",
         artifacts: [{ name: "claims.md", path: "draft-claims.md" }],
+        summary: { changed: "新增实施例 2 的数据", why: "审查意见指出公开不充分", impact: "保护范围不变" },
       },
       ctx,
     );
@@ -143,6 +144,7 @@ test("record_revision：越界产物路径（../）拒绝读取，按缺失降�
         caseId: "d6",
         answered: ["g1"],
         artifacts: [{ name: "leak", path: "../outside-secret.md" }],
+        summary: { changed: "无", why: "越界产物测试", impact: "无" },
       },
       ctx,
     );

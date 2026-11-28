@@ -335,6 +335,17 @@ export {
 } from "./slop-engine.js";
 export { buildSlopRevisionHint } from "./retry-hints.js";
 
+// 写作范式语料（P1-1）：正向句式骨架，与 slop-engine 的负向套话互补。
+export {
+  queryWritingPatterns,
+  selectWritingPatterns,
+  WRITING_PATTERNS,
+  WRITING_PATTERN_SECTIONS,
+  type WritingPattern,
+  type WritingPatternQuery,
+  type WritingPatternSection,
+} from "./writing/index.js";
+
 export {
   FactBlackboard,
   ConfirmedRuleSet,
@@ -633,29 +644,84 @@ export {
   type FigureRetrieveResult,
   type FigureRetrieveOptions,
 } from "./figure/index.js";
+// 官方公开数据源抽象（P1-5）：source-neutral Publication + provider seam + 配额 + 同族去重。
+export {
+  createPublication,
+  dedupeByFamily,
+  defaultPublicationProviderConfigs,
+  deriveFamilyId,
+  normalizePublicationNumber,
+  PUBLICATION_SOURCES,
+  QuotaExceededError,
+  RollingWindowQuota,
+  type Publication,
+  type PublicationProvider,
+  type PublicationProviderConfig,
+  type PublicationSource,
+  type QuotaConfig,
+  type QuotaState,
+} from "./data/publication.js";
+// 检索质量评测（P1-3）：离线指标与 BM25 基线。
+export {
+  aggregateScores,
+  bm25Rank,
+  evaluateRetrieval,
+  parseJsonl,
+  scoreRanking,
+  tokenize,
+  type CorpusDoc,
+  type RetrievalCaseScore,
+  type RetrievalQuery,
+  type RetrievalReport,
+} from "./retrieval/eval.js";
 export * from "./claim-chart/index.js";
+// 权利要求错误分类学（P1-2）：18 子类的单一权威表 + 机械可检信号。
+export {
+  CLAIM_ERROR_TAXONOMY,
+  DETECTABLE_CLAIM_ERROR_CODES,
+  detectClaimErrorSignals,
+  type ClaimErrorCode,
+  type ClaimErrorSignal,
+  type ClaimErrorSignalKind,
+  type ClaimErrorTaxonomyEntry,
+} from "./claim-lint/taxonomy.js";
 export * from "./document/index.js";
 // 案卷轮次状态机（docket）：显式命名导出，避免 finalize/setGaps 等泛用名经 barrel 泄漏。
 export {
   abandonDocket,
   archiveRevision,
+  assertDispatchAllowed,
   createDocket,
   DEFAULT_MAX_ROUNDS,
+  defaultGapBlocking,
+  defaultGapDisposition,
   docketFromJSON,
   docketToJSON,
   DocketError,
+  drivesRevision,
   finalizeDocket,
+  GAP_BLOCKING_LEVELS,
+  GAP_DISPOSITIONS,
+  GAP_KINDS,
+  hasTerminalGap,
+  isCompleteRevisionSummary,
   JsonFileDocketStore,
   recordRevision,
   setGapQuestions,
   triageDocket,
+  validateDocketInvariants,
   type CreateDocketOptions,
   type DocketPhase,
   type DocketState,
   type DocketStore,
+  type GapBlocking,
+  type GapDisposition,
+  type GapInput,
+  type GapKind,
   type GapQuestion,
   type RecordRevisionInput,
   type RevisionRecord,
+  type RevisionSummary,
   type TriageNext,
 } from "./docket/index.js";
 // 检索链路增强（P0-3 LLM 摘要精排）。

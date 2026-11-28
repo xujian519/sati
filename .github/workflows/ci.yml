@@ -99,6 +99,25 @@ jobs:
         working-directory: ui
         run: pnpm lint
 
+      # 专利规则权威性门禁（P0-1）：规则 legalBasis 的法条引用 / 法律时效 / manifest 审批门。
+      # 三态退出码：0=已核验无问题；1=发现问题（红）；2=知识库不可用、**未完成核验**。
+      # CI 无私库 knowledge.db ⇒ 预期 2：标注 warning 让「未核验」与「通过」可区分，
+      # 而不是静默当作绿（AGENTS 规则 11）。带本地知识库的环境（sat）把退出码 2 当红跑。
+      - name: Patent authority gate
+        run: |
+          set +e
+          pnpm check:patent-authority | tee patent-authority.log
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "::notice title=专利权威门禁::已核验且无问题"
+          elif [ "$code" -eq 2 ]; then
+            echo "::warning title=专利权威门禁::知识库不可用，法条引用**未经核验**（见 patent-authority.log；不是通过）"
+          else
+            echo "::error title=专利权威门禁::发现问题（退出码 $code），见 patent-authority.log"
+            exit "$code"
+          fi
+
       - name: Format check (Biome)
         run: pnpm format:check
 

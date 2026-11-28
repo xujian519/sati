@@ -23,12 +23,13 @@ import type { FigureSpec } from "../../src/patent/figuregen/types.js";
  * tests/test-support/llm-replay-drafting.spec.ts（fixture 存在时生效）。
  */
 
-/** 全部审批门（撰写 manifest 5 个 HITL 检查点）。 */
+/** 全部审批门（撰写 manifest 6 个 HITL 检查点；P1-4 新增 spec_outline_approval）。 */
 const ALL_GATES = [
   "deconstruct_approval",
   "search_approval",
   "compare_approval",
   "disclosure_approval",
+  "spec_outline_approval",
   "final_approval",
 ];
 

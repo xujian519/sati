@@ -1,15 +1,15 @@
 # Sati 技术债务指标基线与趋势
 
 > 由 `node scripts/measure-techdebt.mjs --update` 自动生成，谨防手工编辑。
-> 最近一次快照：**2026-11-13**
+> 最近一次快照：**2026-11-28**
 
 ## 规模
 
 | 维度 | 值 |
 |---|---|
-| src TS 文件 / 行数 | 1247 / 224664 |
+| src TS 文件 / 行数 | 1257 / 226468 |
 | src JS 文件 | 0 |
-| tests 文件 | 743 |
+| tests 文件 | 749 |
 | ui/src 文件 / 行数 | 801 / 112332 |
 | ui/server 文件 / 行数 | 149 / 38945 |
 
@@ -135,10 +135,10 @@
 
 | 模块 | 测试文件 |
 |---|---|
-| patent | 209 |
+| patent | 213 |
 | tool | 78 |
 | agent | 61 |
-| knowledge | 45 |
+| knowledge | 47 |
 | context | 41 |
 | gateway | 34 |
 | model | 34 |
@@ -168,7 +168,7 @@
 | lifecycle | 1 |
 | status | 1 |
 
-| **合计** | **715** |
+| **合计** | **721** |
 
 ## i18n en/zh-CN 对齐
 

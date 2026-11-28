@@ -25,14 +25,35 @@ stages:
     strategy: chain
     atom: oa-grounds
     description: 按法条与常用表述识别审查意见理由（新颖性/创造性/清楚/公开/超范围/单一性）
+  - id: adversary_model
+    strategy: chain
+    description: 对抗建模：站在审查员立场，对每条理由构造最强的下一轮反驳（若这是审查员，最可能追加哪条法条/哪个对比文件组合/哪处公开不充分），输出「攻击点 → 依据 → 我方脆弱处」清单（收口模式）
+  - id: response_plan
+    strategy: chain
+    description: 答复方案：逐条理由决定 争辩/修改/争辩+修改/接受，写明取舍与对保护范围的影响（收口模式；方案须覆盖 classify_grounds 的每一条理由，不得遗漏程序性缺陷）
+  - id: tighten
+    strategy: chain
+    description: 收紧方案：按 response_plan 拟定权项修改限定（落到具体权项与文字），标注每条限定的修改依据段落（收口模式；不在此阶段断言修改有原文支撑，交给 amendment_diff 机检）
   - id: amendment_diff
     strategy: chain
     atom: amendment-diff
     description: 逐条核对拟修改限定能否在原申请文本中连续命中（输入须含 original_application 与 proposed_limitations 两段；缺段记未核对）
+  - id: adversary_review
+    strategy: chain
+    description: 对抗复核：用 adversary_model 的攻击点逐条攻击 tighten 的修改与 response_plan 的论证，标出「会被驳回/会被质疑超范围/论证不成立」的条目并给出修正建议（收口模式）
+  - id: response_check
+    strategy: chain
+    description: 答复闭环核对：逐条核对 classify_grounds 的每条理由是否都有明确处置（争辩/修改/接受），遗漏项必须显式标出，不得以「已答复」概称（收口模式）
+  - id: amendment_basis
+    strategy: chain
+    description: 修改基础结论：汇总 amendment_diff 的命中/未命中，判定每条修改是否满足「原说明书和权利要求书记载的范围」（专利法 A33）；未命中项必须标为不可用而非建议改用（收口模式）
+  - id: legal_gaps
+    strategy: chain
+    description: 法律/程序缺口清单：列出仍需补充的法条依据、证据或程序动作（如手续文件、期限），供 patent_docket 的 set_gaps 登记（收口模式）
   - id: draft
     strategy: chain
     atom: draft-oa
-    description: 汇编意见陈述草稿（消费对照表、缺口、理由分型与修改差分，不重新检索）
+    description: 汇编意见陈述草稿（消费对照表、缺口、理由分型、修改差分与对抗复核结论，不重新检索）
   - id: approval
     strategy: chain
     description: 人工确认答复书
