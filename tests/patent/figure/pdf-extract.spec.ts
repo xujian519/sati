@@ -31,7 +31,7 @@ function makeTestPdf(): Buffer {
     );
     doc.insertPage(1, page2);
 
-    return Buffer.from(doc.saveToBuffer().asUint8Array());
+    return Buffer.from(doc.saveToBuffer({}).asUint8Array());
   } finally {
     doc.destroy();
   }
