@@ -58,6 +58,7 @@ import { createPatentFigureManifestTool } from "../builtin/patentFigureManifest.
 import { createPatentFigureProjectTool } from "../builtin/patentFigureProject.js";
 import { createFlexiblePlanTool } from "../builtin/patentFlexiblePlanTool.js";
 import { createPatentDocketTool } from "../builtin/patentDocketTool.js";
+import { createQueryWritingPatternsTool } from "../builtin/queryWritingPatterns.js";
 import { createPatentCandidateRerankTool } from "../builtin/patentCandidateRerank.js";
 import { createPatentMetadataTool } from "../builtin/patentMetadata.js";
 import { createPatentLegalStatusTool } from "../builtin/patentLegalStatus.js";
@@ -225,6 +226,17 @@ export type CreateBuiltinRegistryOptions = {
    * fixture，须重录或条件注册；team_* 工具同先例）。createLocalGateway 传 `{}` 注册。
    */
   documentStyle?: Record<string, never>;
+  /**
+   * `patent_docket` 是否暴露 P0-2/P0-3 扩展 schema（kind/disposition/blocking/summary）。
+   * **Opt-in**：默认 false，保持无参注册的工具 schema 与 llm-replay fixture 逐字节一致
+   *（请求键含 inputSchema）。网关（projectRuntimeTools）传 true 启用。
+   */
+  patentDocketTaxonomy?: boolean;
+  /**
+   * `query_writing_patterns`（P1-1 写作范式检索）。**Opt-in**：默认不注册，避免改变
+   * 默认工具集破坏 llm-replay fixture；网关传 true 启用。
+   */
+  writingPatterns?: boolean;
   /**
    * patent_figure_generate / patent_figure_check / patent_figure_project（附图生成、
    * 细则 21 条双向标记核验、STEP 无头投影）。Registered by default（patent_figure_generate
@@ -401,7 +413,14 @@ export function createBuiltinRegistry(options?: CreateBuiltinRegistryOptions): T
       ),
     );
     // 案卷轮次状态机（P0-1）：纯文件读写无模型依赖，随 patent 域默认注册。
-    registry.register(annotate(createPatentDocketTool(), "patent"));
+    // 扩展 schema（P0-2/P0-3）走 opt-in，默认保持 replay fixture 的 toolSchemaDigest 不变。
+    registry.register(
+      annotate(createPatentDocketTool({ exposeTaxonomy: options?.patentDocketTaxonomy === true }), "patent"),
+    );
+    // 写作范式检索（P1-1）：只读确定性语料，与 slop 门禁互补；opt-in 以保 fixture。
+    if (options?.writingPatterns === true) {
+      registry.register(annotate(createQueryWritingPatternsTool(), "patent"));
+    }
     // 检索候选 LLM 摘要精排（P0-3）：只读、会话模型不可用时自行降级，随 patent 域默认注册。
     registry.register(annotate(createPatentCandidateRerankTool(), "patent"));
     // 多源检索（阶段 1b）：nuo 专利 + paper 论文并行；paper 禁用时仅 nuo 单源。

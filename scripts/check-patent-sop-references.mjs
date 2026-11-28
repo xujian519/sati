@@ -113,12 +113,21 @@ function collectWorkers() {
   return names;
 }
 
-/** 提取内置 manifest id（manifests.ts 的 id: "patent_*_vN"）。 */
+/**
+ * 提取内置 manifest id（workflow 目录下全部 `.ts` 的 `id: "patent_*_vN"`）。
+ *
+ * 必须扫整个目录而不是只扫 manifests.ts：manifest 会因体积门禁拆分到
+ * oa-manifest.ts 等文件（2026-11-28 P0-4），只扫单文件会把真实 manifest 判成幽灵引用。
+ */
 function collectManifestIds() {
-  const text = readFileSync(join(SRC_ROOT, "patent", "workflow", "manifests.ts"), "utf8");
+  const dir = join(SRC_ROOT, "patent", "workflow");
   const ids = new Set();
-  for (const m of text.matchAll(/^\s{2}id:\s*"(patent_[a-z][a-z0-9_]*_v\d+)",$/gm)) {
-    ids.add(m[1]);
+  const files = readdirSync(dir).filter(file => file.endsWith(".ts"));
+  for (const file of files) {
+    const text = readFileSync(join(dir, file), "utf8");
+    for (const m of text.matchAll(/^\s{2}id:\s*"(patent_[a-z][a-z0-9_]*_v\d+)",$/gm)) {
+      ids.add(m[1]);
+    }
   }
   return ids;
 }

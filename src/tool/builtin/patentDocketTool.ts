@@ -13,6 +13,10 @@ import {
   triageDocket,
   type DocketState,
   type DocketStore,
+  type GapBlocking,
+  type GapDisposition,
+  type GapKind,
+  type RevisionSummary,
 } from "../../patent/index.js";
 import type { SatiJsonSchema } from "../protocol/schema.js";
 import type { SatiToolDefinition } from "../protocol/types.js";
@@ -45,6 +49,12 @@ export type DocketGapInput = {
   id: string;
   question: string;
   source?: string;
+  /** 缺口类型（缺省 substantive）：machine_format / scope_strategy / substantive / noise。 */
+  kind?: GapKind;
+  /** 处置方式（缺省由 kind 推导）：application_fix / ask_human / ignore。 */
+  disposition?: GapDisposition;
+  /** 阻断层级（缺省由 kind/disposition 推导）：non_blocking / blocking / escalate_terminal。 */
+  blocking?: GapBlocking;
 };
 
 export type PatentDocketToolInput = {
@@ -65,6 +75,8 @@ export type PatentDocketToolInput = {
   answered?: string[];
   /** 本轮归档的阶段产物（record_revision：{name, path}，path 相对 cwd 读文件）。 */
   artifacts?: Array<{ name: string; path: string }>;
+  /** 本轮修订摘要（交付轮必填：changed / why / impact）。 */
+  summary?: RevisionSummary;
   /** 放弃原因（abandon 必需，审计留痕）。 */
   reason?: string;
 };
@@ -74,9 +86,18 @@ export type PatentDocketToolDeps = {
   store?: DocketStore;
   /** 可注入时钟（测试用）。 */
   now?: () => string;
+  /**
+   * 是否在 inputSchema 暴露 P0-2/P0-3 扩展字段（kind/disposition/blocking/summary）。
+   *
+   * 默认 **false**：无参 `createBuiltinRegistry()` 必须与 llm-replay fixture 录制时的
+   * `toolSchemaDigest` 逐字节一致（请求键含 inputSchema）。网关（projectRuntimeTools）
+   * 显式传 true 启用扩展 schema；执行层始终接受这些字段（旧 schema 只是不告诉模型）。
+   */
+  exposeTaxonomy?: boolean;
 };
 
-const GAP_SCHEMA: SatiJsonSchema = {
+/** 基础缺口 schema（与录制时一致，供 replay fixture 兼容）。 */
+const BASE_GAP_SCHEMA: SatiJsonSchema = {
   type: "object",
   required: ["id", "question"],
   additionalProperties: false,
@@ -87,6 +108,50 @@ const GAP_SCHEMA: SatiJsonSchema = {
   },
 };
 
+/** 扩展缺口 schema（P0-2 分类学）。 */
+const EXTENDED_GAP_SCHEMA: SatiJsonSchema = {
+  type: "object",
+  required: ["id", "question"],
+  additionalProperties: false,
+  properties: {
+    id: { type: "string", description: "Gap key, unique within the docket." },
+    question: { type: "string", description: "The open question / missing fact." },
+    source: { type: "string", description: "缺口来源（search/OA/disclosure）" },
+    kind: {
+      type: "string",
+      enum: ["machine_format", "scope_strategy", "substantive", "noise"],
+      description: "缺口类型（缺省 substantive）；决定默认处置方式与阻断层级。",
+    },
+    disposition: {
+      type: "string",
+      enum: ["application_fix", "ask_human", "ignore"],
+      description: "处置方式（缺省按 kind 推导）。",
+    },
+    blocking: {
+      type: "string",
+      enum: ["non_blocking", "blocking", "escalate_terminal"],
+      description: "阻断层级（缺省按 kind/disposition 推导；escalate_terminal 出现即禁止自动派工）。",
+    },
+  },
+};
+
+/** 轮次摘要 schema（P0-3，仅扩展模式暴露）。 */
+const SUMMARY_SCHEMA: SatiJsonSchema = {
+  type: "object",
+  description: "本轮修订摘要（交付轮必填）：changed/why/impact 均非空。",
+  required: ["changed", "why", "impact"],
+  additionalProperties: false,
+  properties: {
+    changed: { type: "string", description: "改了什么（具体到权项/段落）。" },
+    why: { type: "string", description: "为什么改（法条/审查意见/检索证据）。" },
+    impact: { type: "string", description: "对保护范围/后续程序的影响。" },
+  },
+};
+
+function gapTag(gap: DocketState["gaps"][number]): string {
+  return `${gap.kind}/${gap.disposition}/${gap.blocking}`;
+}
+
 function renderDocket(docket: DocketState): string {
   const lines: string[] = [
     `patent_docket(caseId=${docket.caseId}, caseType=${docket.caseType}, phase=${docket.phase})`,
@@ -96,7 +161,7 @@ function renderDocket(docket: DocketState): string {
   const open = docket.gaps.filter(g => !g.resolved);
   const closed = docket.gaps.filter(g => g.resolved);
   if (open.length > 0) {
-    lines.push(`未决缺口 (${open.length}):`, ...open.map(g => `- ⏳ ${g.id}: ${g.question}`));
+    lines.push(`未决缺口 (${open.length}):`, ...open.map(g => `- ⏳ ${g.id} [${gapTag(g)}]: ${g.question}`));
   }
   if (closed.length > 0) {
     lines.push(`已解决缺口 (${closed.length}):`, ...closed.map(g => `- ✅ ${g.id}（第 ${g.resolvedRound ?? "?"} 轮）`));
@@ -104,7 +169,14 @@ function renderDocket(docket: DocketState): string {
   if (docket.revisions.length > 0) {
     lines.push(
       `修订记录:`,
-      ...docket.revisions.map(r => `- 第 ${r.round} 轮: 回答 ${r.answered.join(", ")}（${r.at}）`),
+      ...docket.revisions.map(r => {
+        const summary =
+          r.summary !== undefined
+            ? ` · 摘要: 改=${r.summary.changed}；因=${r.summary.why}；影响=${r.summary.impact}`
+            : "";
+        const supersedes = r.supersedes !== undefined ? ` · 取代第 ${r.supersedes} 轮` : "";
+        return `- 第 ${r.round} 轮: 回答 ${r.answered.join(", ")}（${r.at}）${supersedes}${summary}`;
+      }),
     );
   }
   if (docket.abandonReason !== undefined) lines.push(`放弃原因: ${docket.abandonReason}`);
@@ -115,15 +187,24 @@ function renderTriage(next: ReturnType<typeof triageDocket>["next"]): string {
   switch (next.kind) {
     case "draft":
       return "分诊 → draft：案卷刚建立、尚无缺口登记。先用 flexible_plan 起草执行，再经 set_gaps 登记缺口。";
-    case "finalize_ready":
-      return "分诊 → finalize_ready：缺口已全部解决，可执行 finalize 定稿。";
+    case "finalize_ready": {
+      const parked =
+        next.nonBlockingOpen.length > 0
+          ? `\n未决但因非阻断而放行（不参与定稿判断）: ${next.nonBlockingOpen.map(g => `${g.id}(${gapTag(g)})`).join(", ")}`
+          : "";
+      return `分诊 → finalize_ready：驱动型缺口已全部解决，可执行 finalize 定稿。${parked}`;
+    }
     case "revise": {
-      const items = next.openGaps.map(g => `  - ${g.id}: ${g.question}`).join("\n");
+      const items = next.openGaps.map(g => `  - ${g.id} [${gapTag(g)}]: ${g.question}`).join("\n");
       return `分诊 → revise（第 ${next.round} 轮）：派工修订，回答以下缺口后用 record_revision 记账：\n${items}`;
     }
     case "escalate_human": {
-      const items = next.openGaps.map(g => `  - ${g.id}: ${g.question}`).join("\n");
-      return `分诊 → escalate_human：修订轮次已达上限，仍有 ${next.openGaps.length} 个未决缺口，请升级人工处理（不得继续自动修订）：\n${items}`;
+      const items = next.openGaps.map(g => `  - ${g.id} [${gapTag(g)}]: ${g.question}`).join("\n");
+      const cause =
+        next.reason === "terminal"
+          ? "存在 escalate_terminal 缺口，禁止继续自动修订"
+          : `修订轮次已达上限（${next.openGaps.length} 个未决缺口）`;
+      return `分诊 → escalate_human：${cause}，请升级人工处理（不得继续自动修订）：\n${items}`;
     }
   }
 }
@@ -153,6 +234,7 @@ function toolText(message: string): { content: Array<{ type: "text"; text: strin
 }
 
 export function createPatentDocketTool(deps: PatentDocketToolDeps = {}): SatiToolDefinition<PatentDocketToolInput> {
+  const exposeTaxonomy = deps.exposeTaxonomy === true;
   return {
     name: "patent_docket",
     outputSchema: {
@@ -196,7 +278,7 @@ export function createPatentDocketTool(deps: PatentDocketToolDeps = {}): SatiToo
         gaps: {
           type: "array",
           description: "Gap questions.",
-          items: GAP_SCHEMA,
+          items: exposeTaxonomy ? EXTENDED_GAP_SCHEMA : BASE_GAP_SCHEMA,
         },
         answered: {
           type: "array",
@@ -216,6 +298,7 @@ export function createPatentDocketTool(deps: PatentDocketToolDeps = {}): SatiToo
             },
           },
         },
+        ...(exposeTaxonomy ? { summary: SUMMARY_SCHEMA } : {}),
         reason: { type: "string", description: "Abandon reason." },
       },
     },
@@ -292,6 +375,7 @@ export function createPatentDocketTool(deps: PatentDocketToolDeps = {}): SatiToo
           const updated = recordRevision(docket, {
             answered: input.answered,
             ...(input.notes !== undefined ? { notes: input.notes } : {}),
+            ...(input.summary !== undefined ? { summary: input.summary } : {}),
             artifacts: (input.artifacts ?? []).map(a => a.name),
           });
           // 归档本轮产物（读文件失败不阻断记账：降级为 notes 提示，轮次事实已成立）。

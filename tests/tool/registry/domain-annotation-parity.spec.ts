@@ -110,7 +110,9 @@ function collectAnnotateDomains(): Array<{ domain: string; line: number }> {
 
 test("专利域工具：注册表 annotate 声明数 == 运行期 patent 域工具数", () => {
   const declared = collectAnnotateDomains().filter(entry => entry.domain === "patent");
-  const runtime = createBuiltinRegistry()
+  // P1-1 的 query_writing_patterns 是 opt-in（默认不注册以保 replay fixture），
+  // 对齐「源码里每个 annotate(..., "patent") 都可达」时须显式开启该组。
+  const runtime = createBuiltinRegistry({ writingPatterns: true })
     .list()
     .filter(tool => tool.domain === "patent");
 

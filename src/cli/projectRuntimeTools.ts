@@ -59,6 +59,10 @@ export function createProjectTools(deps: ProjectToolsDeps): ProjectToolsLayer {
     ...(kanbanManager ? { kanban: kanbanManager } : {}),
     backgroundTasks: { runtime: deps.backgroundTasks },
     searchPatentFigure: { embeddingClient: deps.embeddingClient },
+    // P0-2/P0-3/P1-1 专利域增强：扩展案卷 schema 与写作范式检索工具。
+    // 默认注册（replay fixture 用的无参 createBuiltinRegistry 仍是基础 schema/工具集）。
+    patentDocketTaxonomy: true,
+    writingPatterns: true,
     // 文书排版调参面板工具（opt-in：无参注册会破坏 llm-replay fixture 工具集匹配）
     ...(isBuiltinToolGroupEnabled(toolsConfig?.documentStyle) ? { documentStyle: {} } : {}),
     // knowledge_note_save 草稿闸门模式（WS2）：默认 draft；schema 不变、只改运行时行为

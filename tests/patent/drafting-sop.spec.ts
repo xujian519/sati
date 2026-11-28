@@ -652,7 +652,14 @@ function draftingProvider(markRef: boolean): StageProvider {
 }
 
 /** 需要人工放行才能走到附图阶段的前置审批门。 */
-const PRIOR_GATE_GRANTS = ["deconstruct_approval", "search_approval", "compare_approval", "disclosure_approval"];
+const PRIOR_GATE_GRANTS = [
+  "deconstruct_approval",
+  "search_approval",
+  "compare_approval",
+  "disclosure_approval",
+  // P1-4：draft_spec 前的分段规划确认门（附图/定稿前需一并放行）。
+  "spec_outline_approval",
+];
 
 /** 在临时目录用真实工具产出附图（含 sidecar）。 */
 async function generateSopFigures(dir: string): Promise<void> {

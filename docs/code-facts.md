@@ -35,7 +35,7 @@
 | `loop_module_count` | agent/loop 模块数（.ts 文件） | `30` | src/agent/loop/ |
 | `patent_atom_count` | 内置原子数 | `28` | src/patent/atoms/index.ts registerBuiltinAtoms |
 | `patent_manifest_count` | 内置 patent manifest 数 | `8` | assets/workflows/patent/generated/*.yaml（由 check:patent-workflow-docs 保真） |
-| `drafting_stage_count` | patent_drafting_v1 阶段数 | `29` | assets/workflows/patent/generated/patent_drafting_v1.yaml |
+| `drafting_stage_count` | patent_drafting_v1 阶段数 | `31` | assets/workflows/patent/generated/patent_drafting_v1.yaml |
 | `event_total_count` | 事件总数（生产者/消费者矩阵行数） | `80` | docs/event-producer-consumer.md（由 check:event-matrix 保真） |
 | `lint_gate_count` | pnpm lint 链上的领域门禁数 | `16` | package.json scripts.lint |
 | `ci_job_count` | CI job 数 | `4` | .github/workflows/ci.yml |
@@ -57,14 +57,14 @@
 | `src/extension/` | 52 | ✓ | 插件系统（plugin.json、lifecycle hooks、skills、贡献点） |
 | `src/fs/` | 1 | — | 文件系统小工具（JSONL run 写入器） |
 | `src/gateway/` | 40 | ✓ | WebSocket 网关（protocol/server/client/approval） |
-| `src/knowledge/` | 63 | ✓ | 知识库（图谱/判例/法规/embeddings/wiki 卡片） |
+| `src/knowledge/` | 65 | ✓ | 知识库（图谱/判例/法规/embeddings/wiki 卡片） |
 | `src/lifecycle/` | 6 | ✓ | 生命周期（protocol/runtime） |
 | `src/literature/` | 13 | ✓ | 学术论文检索（arXiv/OpenAlex/Semantic Scholar/Crossref） |
 | `src/mcp/` | 16 | ✓ | MCP 客户端/协议/运行时 |
 | `src/methodology/` | 14 | ✓ | 方法论注册表（five-whys/mece/triz/bridge-reencode 等） |
 | `src/model/` | 76 | ✓ | 模型抽象（providers/embedding/catalog/resolveModelInfo/streaming） |
 | `src/network/` | 3 | ✓ | 网络层（fetch 封装） |
-| `src/patent/` | 287 | ✓ | 专利执行管线（workflow/graph/atoms/evidence/figure/document 等） |
+| `src/patent/` | 294 | ✓ | 专利执行管线（workflow/graph/atoms/evidence/figure/document 等） |
 | `src/permission/` | 7 | ✓ | 权限（decision/PermissionRuntime + guard/ToolGuardRegistry） |
 | `src/pilot/` | 18 | ✓ | 配置（PilotConfigStore / lastGoodFacts / workspace 判定） |
 | `src/router/` | 35 | ✓ | 智能路由（含多模态媒体降级） |
@@ -76,7 +76,7 @@
 | `src/task/` | 4 | ✓ | 后台任务存储与运行时 |
 | `src/telemetry/` | 6 | ✓ | 遥测（analytics.v2 契约） |
 | `src/test-support/` | 7 | — | 测试基建（llm-replay 录制/重放 seam） |
-| `src/tool/` | 157 | ✓ | 工具系统（registry/execution/audit/builtin） |
+| `src/tool/` | 158 | ✓ | 工具系统（registry/execution/audit/builtin） |
 | `src/web/` | 13 | — | Web 服务端与浏览器客户端投影 |
 
 > 文件数按 **git 清单**统计（`git ls-files --cached --others --exclude-standard`，排除 `.d.ts`），

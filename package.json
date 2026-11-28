@@ -42,6 +42,7 @@
     "check:doc-claims": "tsx scripts/gen-doc-claims.ts --check",
     "check:catalog-mirror": "node scripts/check-catalog-mirror.mjs",
     "check:patent-sop": "node scripts/check-patent-sop-references.mjs",
+    "check:patent-authority": "tsx scripts/check-patent-authority.ts",
     "gen:patent-workflow-docs": "tsx scripts/gen-patent-workflow-docs.ts",
     "check:patent-workflow-docs": "tsx scripts/gen-patent-workflow-docs.ts --check",
     "check:figure-render-baseline": "tsx scripts/figure-benchmark/gen-render-baseline.ts",
