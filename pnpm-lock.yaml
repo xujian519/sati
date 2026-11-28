@@ -47,8 +47,8 @@ importers:
         specifier: 2026.9.1
         version: 2026.9.1
       '@viz-js/viz':
-        specifier: ^3.29.0
-        version: 3.30.0
+        specifier: ^3.31.0
+        version: 3.31.0
       '@vscode/ripgrep':
         specifier: ^1.18.0
         version: 1.18.0
@@ -2709,8 +2709,8 @@ packages:
   '@vitest/spy@5.0.3':
     resolution: {integrity: sha512-XhFysQTB8AZ+P4gMi+Lpo99vg2AZi0qKpaB9yXQl37+CaMEAPO3iH/wGVnSyL5MPERiLezpqTVtrR6UZH5GCXg==}
 
-  '@viz-js/viz@3.30.0':
-    resolution: {integrity: sha512-2zmcP55QY44uQfZ+GvgNHmGd8S6KUD+2eMur9AbYybSzrOd/m8nMUg0ZircJNiJRKGgVBKAE8kh0hAwpUFUFQQ==}
+  '@viz-js/viz@3.31.0':
+    resolution: {integrity: sha512-r7zlQdRvcwvIpjHGgs+KNWHeE/P5/Dq7k8ZAKaMCbZqomxCBJV78gVuQYaHzFVca+kB0mX0fMW9UFevCOBG50A==}
 
   '@vscode/ripgrep-darwin-arm64@1.18.0':
     resolution: {integrity: sha512-r3ktHSvbFycQNF6sl7sNDPocpsI7J+mEzh1IaZFkY0spm3k2Z9t8hPAeOK7+p0l6p6/swkQC14XWX01low+94Q==}
@@ -9051,7 +9051,7 @@ snapshots:
 
   '@vitest/spy@5.0.3': {}
 
-  '@viz-js/viz@3.30.0': {}
+  '@viz-js/viz@3.31.0': {}
 
   '@vscode/ripgrep-darwin-arm64@1.18.0':
     optional: true
