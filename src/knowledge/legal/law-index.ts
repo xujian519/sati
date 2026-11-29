@@ -28,6 +28,7 @@ import { decompressChunk, registerChunkUncompress } from "../shared/chunk-compre
 import { openKnowledgeDb } from "../shared/db-version.js";
 import { KNOWLEDGE_DB } from "../shared/schema-versions.js";
 import { splitLawIntoArticles } from "./article-parser.js";
+import type { LegalSnapshotLaw } from "./offline-snapshot/types.js";
 
 /** 一条已索引的法条。 */
 export type IndexedArticle = {
@@ -205,6 +206,74 @@ export function buildLawIndex(db: DatabaseSync): LawIndex {
 
 /** 索引构建结果（含库路径，供报告与降级说明）。 */
 export type LoadedLawIndex = { index: LawIndex; dbPath: string };
+
+/** 快照索引的来源标记（写进每个候选，使「选了谁」可复核）。 */
+export const SNAPSHOT_LAW_SOURCE = "offline-snapshot";
+
+/**
+ * 从**离线快照**构建法规索引（不读 knowledge.db）。
+ *
+ * 用途：CI 等无私库环境里，权威性门禁（`check:patent-authority`）原先只能给
+ * `unverified`（退出码 2）——「法条引用未经核验」。随包发布的
+ * `assets/legal-snapshot` 已含真实转录的法名与条文，用它建同一形状的索引可以让
+ * 「条号是否超界 / 命题是否 mismatch」在 CI 上真正被核验，而不是只打 warning。
+ *
+ * 与 `buildLawIndex` 的差异（**都是数据形态决定的，不是取舍**）：
+ * - 快照没有 `documentId` / `charCount`，候选的 documentId 记为 `snapshot:<文档名>`；
+ * - 快照条号已是整数，不需要再按「第N条」切分；
+ * - 快照没有失效/施行日字段，故本索引只服务**条文引用核验**，不服务时效判定
+ *   （时效仍由 `law-version-meta.json` 与知识库承担）。
+ *
+ * 同名多条目（快照按文件产出，理论上可能重名）按 `maxContig` 取大者，与
+ * 知识库路径的选源规则保持一致。
+ */
+export function buildLawIndexFromSnapshot(laws: readonly LegalSnapshotLaw[]): LawIndex {
+  const entries = new Map<string, LawEntry>();
+
+  for (const snapshot of laws) {
+    const law = normalizeLawName(snapshot.n) || normalizeLawName(snapshot.d);
+    if (law === "") continue;
+
+    const articles = new Map<number, IndexedArticle>();
+    for (const [number, text] of snapshot.a) {
+      if (!Number.isInteger(number) || number < 1) continue;
+      if (!articles.has(number)) articles.set(number, { number, text });
+    }
+    const maxContig = maxContiguousArticle(new Set(articles.keys()));
+    const candidate: LawSourceCandidate = {
+      documentId: `snapshot:${snapshot.d}`,
+      title: snapshot.d,
+      source: SNAPSHOT_LAW_SOURCE,
+      charCount: 0,
+      articleCount: articles.size,
+      maxContig,
+    };
+
+    const existing = entries.get(law);
+    if (existing === undefined) {
+      entries.set(law, {
+        law,
+        documentId: candidate.documentId,
+        documentTitle: candidate.title,
+        source: candidate.source,
+        maxArticle: maxContig,
+        articles,
+        candidates: [candidate],
+      });
+      continue;
+    }
+    existing.candidates.push(candidate);
+    if (maxContig > existing.maxArticle) {
+      existing.documentId = candidate.documentId;
+      existing.documentTitle = candidate.title;
+      existing.maxArticle = maxContig;
+      existing.articles = articles;
+    }
+  }
+
+  const lawNames = [...entries.keys()].filter(isLawLikeName).sort((a, b) => b.length - a.length);
+  return { entries, lawNames };
+}
 
 /**
  * 定位并构建法规索引。
