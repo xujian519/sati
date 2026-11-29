@@ -158,6 +158,38 @@ function snippetOf(text: string, keywords: readonly string[]): string | undefine
   return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
 }
 
+/** 解压并解析快照数据文件（引擎懒加载与索引构建共用同一套解析）。 */
+function parseSnapshotLaws(snapshotDir: string, manifest: LegalSnapshotManifest): LegalSnapshotLaw[] {
+  const dataPath = join(snapshotDir, manifest.file);
+  if (!existsSync(dataPath)) {
+    throw new LegalSnapshotError(`离线法条快照数据文件缺失：${dataPath}`);
+  }
+  let text: string;
+  try {
+    text = gunzipSync(readFileSync(dataPath)).toString("utf8");
+  } catch (error) {
+    throw new LegalSnapshotError(`离线法条快照解压失败：${dataPath}（${(error as Error).message}）`);
+  }
+  return text
+    .split("\n")
+    .filter(line => line.trim() !== "")
+    .map((line, index) => parseLawLine(line, index));
+}
+
+/**
+ * 一次性读取快照清单与全部法规条目。
+ *
+ * 供**非检索**用途（如 `check:patent-authority` 用快照构建法条索引）；
+ * 检索路径仍走 `LegalSnapshotEngine` 的懒加载，不在在线库可用时付出解压成本。
+ */
+export function readLegalSnapshot(snapshotDir: string): {
+  manifest: LegalSnapshotManifest;
+  laws: LegalSnapshotLaw[];
+} {
+  const manifest = readManifest(snapshotDir);
+  return { manifest, laws: parseSnapshotLaws(snapshotDir, manifest) };
+}
+
 export class LegalSnapshotEngine implements LegalSearchSource {
   /** 快照无 FTS 索引（线性匹配），恒 false。 */
   readonly ftsAvailable = false;
@@ -180,17 +212,7 @@ export class LegalSnapshotEngine implements LegalSearchSource {
   /** 首次查询时才解压 + 解析（在线库可用时不触发）。 */
   private getLaws(): LegalSnapshotLaw[] {
     if (this.laws !== null) return this.laws;
-    const dataPath = join(this.snapshotDir, this.manifest.file);
-    let text: string;
-    try {
-      text = gunzipSync(readFileSync(dataPath)).toString("utf8");
-    } catch (error) {
-      throw new LegalSnapshotError(`离线法条快照解压失败：${dataPath}（${(error as Error).message}）`);
-    }
-    this.laws = text
-      .split("\n")
-      .filter(line => line.trim() !== "")
-      .map((line, index) => parseLawLine(line, index));
+    this.laws = parseSnapshotLaws(this.snapshotDir, this.manifest);
     return this.laws;
   }
 

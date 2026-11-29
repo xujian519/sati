@@ -8,5 +8,6 @@ export {
   type LegalSnapshotLaw,
   type LegalSnapshotManifest,
 } from "./types.js";
-export { LegalSnapshotEngine, SNAPSHOT_UNSUPPORTED_FILTERS } from "./engine.js";
+export { LegalSnapshotEngine, readLegalSnapshot, SNAPSHOT_UNSUPPORTED_FILTERS } from "./engine.js";
+export { loadSnapshotLawIndex, type SnapshotLawIndex } from "./legal-index.js";
 export { candidateLegalSnapshotDirs, resolveLegalSnapshotDir } from "./locate.js";

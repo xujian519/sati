@@ -7,9 +7,9 @@
 
 | 维度 | 值 |
 |---|---|
-| src TS 文件 / 行数 | 1257 / 226660 |
+| src TS 文件 / 行数 | 1258 / 226796 |
 | src JS 文件 | 0 |
-| tests 文件 | 749 |
+| tests 文件 | 751 |
 | ui/src 文件 / 行数 | 801 / 112344 |
 | ui/server 文件 / 行数 | 150 / 39123 |
 
@@ -32,9 +32,9 @@
 | `as unknown as`（双重断言） | 29 | ui/src(21) · knowledge(5) · adapters(1) |
 | 裸 `console.*` | 6 | ui/server(6) |
 | 空 `catch {}` | 0 | — |
-| 无参 `catch {`（总计） | 722 | ui/server(158) · ui/src(126) · adapters(72) |
+| 无参 `catch {`（总计） | 723 | ui/server(158) · ui/src(126) · adapters(72) |
 | ↳ **无注释**（隐患类，目标） | **0** | — |
-| ↳ 已带意图注释 | 722 | — |
+| ↳ 已带意图注释 | 723 | — |
 | `TODO/HACK/FIXME/XXX` | 11 | always-on(4) · tests(4) · ui/src(2) |
 | 分层违规 `ui/server→src` | 15 | — |
 | 分层违规 `src→ui` | 0 | — |
@@ -138,7 +138,7 @@
 | patent | 213 |
 | tool | 78 |
 | agent | 61 |
-| knowledge | 47 |
+| knowledge | 49 |
 | context | 41 |
 | gateway | 34 |
 | model | 34 |
@@ -168,7 +168,7 @@
 | lifecycle | 1 |
 | status | 1 |
 
-| **合计** | **721** |
+| **合计** | **723** |
 
 ## i18n en/zh-CN 对齐
 

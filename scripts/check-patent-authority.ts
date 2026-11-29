@@ -15,6 +15,15 @@
  * - `unverified`（退出码 2）：知识库/版本元数据不可用，引用**未经核验**——CI 应把它
  *   标注为 warning 而不是 pass（见 .github/workflows/ci.yml 的退出码处理）。
  *
+ * 索引来源：优先 knowledge.db（现算索引）；无私库时回退到随包离线快照
+ * （`assets/legal-snapshot`）。两者都不可用才是「一条都没检查」。
+ *
+ * ⚠️ 快照索引**不会**让状态变成 `verified`：`verifyCitation` 只认 `source === "raw"`
+ * （管道全文），快照条目只证明「条号成立」，每条引用仍记 warn「条文未经核验」，
+ * 整体仍为 `unverified`；此外版本沿革元数据缓存缺失同样置 unverified。
+ * 回退的真实收益是：**结构级错误（条号超界 / 法名未收录）在 CI 上会真的报出来**，
+ * 而不是像以前那样一条引用都不检查。降级仍可见，不把未核验说成通过。
+ *
  * 用法：pnpm check:patent-authority [--json]
  */
 
@@ -28,6 +37,7 @@ import {
   type AuthorityRule,
 } from "../src/knowledge/legal/authority-audit.js";
 import { loadLawIndex } from "../src/knowledge/legal/law-index.js";
+import { loadSnapshotLawIndex } from "../src/knowledge/legal/offline-snapshot/legal-index.js";
 import {
   defaultLawVersionMetaPath,
   loadLawVersionMeta,
@@ -119,10 +129,27 @@ function auditManifests(): AuthorityIssue[] {
   return issues;
 }
 
+/** 本次核验所用索引的来源（报告必须写明，避免「快照通过」被读成「全量库通过」）。 */
+type IndexInfo =
+  | { kind: "knowledge-db"; dbPath: string }
+  | { kind: "offline-snapshot"; snapshotAt: string; lawCount: number; articleCount: number }
+  | { kind: "unavailable" };
+
+function describeIndex(info: IndexInfo): string {
+  switch (info.kind) {
+    case "knowledge-db":
+      return `knowledge.db（${info.dbPath}）`;
+    case "offline-snapshot":
+      return `离线快照（snapshotAt=${info.snapshotAt}，${info.lawCount} 部 / ${info.articleCount} 条）`;
+    default:
+      return "不可用（knowledge.db 缺失且离线快照不可用）";
+  }
+}
+
 function printReport(
   result: AuthorityAuditResult,
   parseIssues: AuthorityIssue[],
-  dbPath: string | undefined,
+  indexInfo: IndexInfo,
   json: boolean,
 ): void {
   const allIssues = [...parseIssues, ...result.issues];
@@ -138,7 +165,9 @@ function printReport(
           citedRules: result.citedRules,
           nonCitationRules: result.nonCitationRules,
           laws: result.laws,
-          knowledgeDb: dbPath ?? null,
+          indexSource: indexInfo,
+          // 兼容旧字段：只有 knowledge.db 来源时有路径。
+          knowledgeDb: indexInfo.kind === "knowledge-db" ? indexInfo.dbPath : null,
           issues: allIssues,
         },
         null,
@@ -152,7 +181,7 @@ function printReport(
     `规则 ${result.checkedRules} 条（含法条引用 ${result.citedRules} / 自由文本依据 ${result.nonCitationRules}）；` +
       `法名 ${result.laws.length} 部${result.laws.length > 0 ? `: ${result.laws.join("、")}` : ""}`,
   );
-  console.log(`知识库: ${dbPath ?? "不可用（SATI_KNOWLEDGE_DIR 未配置或 knowledge.db 打不开）"}`);
+  console.log(`核验索引: ${describeIndex(indexInfo)}`);
   if (allIssues.length === 0) {
     console.log("问题: 0");
   } else {
@@ -163,7 +192,7 @@ function printReport(
     }
   }
   if (status === "unverified") {
-    console.log("⚠️ 本次**未完成核验**：知识库或版本元数据不可用。不要把这条输出当作「已核验且无问题」。");
+    console.log("⚠️ 本次**未完成核验**：知识库与离线快照均不可用。不要把这条输出当作「已核验且无问题」。");
   }
 }
 
@@ -172,19 +201,34 @@ function main(): void {
   const cwd = process.cwd();
   const { ruleSources, parseIssues } = loadRuleSources(cwd);
   const loaded = loadLawIndex();
+  // 无私库时回退到随包离线快照：它足以做**结构级**核验（条号存在/超界、法名收录），
+  // 但快照 source ≠ raw，条文本身仍记为「未经核验」（见文件头说明）。
+  const snapshot = loaded === undefined ? loadSnapshotLawIndex() : undefined;
+  const indexInfo: IndexInfo =
+    loaded !== undefined
+      ? { kind: "knowledge-db", dbPath: loaded.dbPath }
+      : snapshot !== undefined
+        ? {
+            kind: "offline-snapshot",
+            snapshotAt: snapshot.manifest.snapshotAt,
+            lawCount: snapshot.manifest.lawCount,
+            articleCount: snapshot.manifest.articleCount,
+          }
+        : { kind: "unavailable" };
+  const index = loaded?.index ?? snapshot?.index;
   const metaPath = defaultLawVersionMetaPath();
   const versionMeta = existsSync(metaPath) ? loadLawVersionMeta(metaPath) : new Map<string, LawVersionMeta>();
 
   const result = auditPatentAuthority({
     ruleSources,
-    ...(loaded !== undefined ? { index: loaded.index } : {}),
+    ...(index !== undefined ? { index } : {}),
     versionMeta,
   });
   const manifestIssues = auditManifests();
   const allIssues = [...parseIssues, ...result.issues, ...manifestIssues];
   const hasError = allIssues.some(issue => issue.severity === "error");
   const status: AuthorityAuditResult["status"] = hasError ? "issues" : result.status;
-  printReport({ ...result, issues: [...result.issues, ...manifestIssues], status }, parseIssues, loaded?.dbPath, json);
+  printReport({ ...result, issues: [...result.issues, ...manifestIssues], status }, parseIssues, indexInfo, json);
 
   if (status === "issues") process.exitCode = 1;
   else if (status === "unverified") process.exitCode = 2;
