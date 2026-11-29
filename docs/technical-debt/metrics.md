@@ -9,7 +9,7 @@
 |---|---|
 | src TS 文件 / 行数 | 1257 / 226660 |
 | src JS 文件 | 0 |
-| tests 文件 | 749 |
+| tests 文件 | 750 |
 | ui/src 文件 / 行数 | 801 / 112344 |
 | ui/server 文件 / 行数 | 150 / 39123 |
 
@@ -138,7 +138,7 @@
 | patent | 213 |
 | tool | 78 |
 | agent | 61 |
-| knowledge | 47 |
+| knowledge | 48 |
 | context | 41 |
 | gateway | 34 |
 | model | 34 |
@@ -168,7 +168,7 @@
 | lifecycle | 1 |
 | status | 1 |
 
-| **合计** | **721** |
+| **合计** | **722** |
 
 ## i18n en/zh-CN 对齐
 
