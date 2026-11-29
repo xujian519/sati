@@ -5,6 +5,7 @@ import {
   UNATTENDED_SESSION_EXCLUDED_TOOLS,
 } from "../../always-on/runtime/SessionConfigOverrides.js";
 import type { Gateway } from "../../gateway/index.js";
+import { resolveProjectIdentityPath } from "../../shared/paths/index.js";
 import type { SatiToolDefinition } from "../../tool/index.js";
 import type { CronConfig } from "../config/parseCronConfig.js";
 import type {
@@ -286,8 +287,7 @@ export class CronRuntime {
 
     let reason: Extract<CronUpdateResult, { updated: false }>["reason"] | undefined;
     const updated = await this.store.updateTask(input.taskId, current => {
-      const currentProjectKey = current.projectKey?.trim() ? resolve(current.projectKey) : this.projectKey;
-      if (currentProjectKey !== this.projectKey || currentProjectKey !== resolve(projectKey)) {
+      if (!this.matchesProject(current.projectKey ?? this.projectKey)) {
         reason = "not_found";
         return current;
       }
@@ -342,7 +342,9 @@ export class CronRuntime {
   }
 
   async listTasks(input: CronListInput = {}): Promise<CronListResult> {
-    const tasks = await this.store.listTasks();
+    const tasks = (await this.store.listTasks()).filter(task =>
+      this.matchesProject(task.projectKey ?? this.projectKey),
+    );
     const result: CronListResult = { tasks };
     if (input.includeHistory) {
       result.recentRuns = await this.store.listRuns(input.limit ?? 50);
@@ -351,16 +353,22 @@ export class CronRuntime {
   }
 
   private matchesProject(projectKey: string): boolean {
-    return resolve(projectKey) === this.projectKey;
+    return resolveProjectIdentityPath(projectKey) === resolveProjectIdentityPath(this.projectKey);
+  }
+
+  async hasTask(taskId: string): Promise<boolean> {
+    return Boolean(await this.store.getTask(taskId, this.projectKey));
   }
 
   async deleteTask(input: CronDeleteInput): Promise<CronDeleteResult> {
+    if (input.projectKey !== undefined && !this.matchesProject(input.projectKey)) return { deleted: false };
     let stoppedRunId: string | undefined;
     if (input.stopRunning) {
+      if (!(await this.hasTask(input.taskId))) return { deleted: false };
       const stopped = await this.stopTask({ taskId: input.taskId });
       stoppedRunId = stopped.runId;
     }
-    const deleted = await this.store.deleteTask(input.taskId);
+    const deleted = await this.store.deleteTask(input.taskId, this.projectKey);
     if (deleted) {
       await this.releaseTaskSessionById(input.taskId);
     }

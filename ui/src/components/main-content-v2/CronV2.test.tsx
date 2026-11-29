@@ -208,7 +208,8 @@ describe("CronV2", () => {
   });
 
   it("deletes a cron job only after inline confirmation", async () => {
-    setup([makeJob({ id: "job-delete", prompt: "Delete this job" })]);
+    const projectKey = "C:\\work\\演示";
+    setup([makeJob({ id: "job-delete", prompt: "Delete this job", projectKey })]);
 
     await screen.findByText("Delete this job");
     fireEvent.click(screen.getByTitle("Delete"));
@@ -223,7 +224,7 @@ describe("CronV2", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Task" }));
 
     await waitFor(() => {
-      expect(apiMock.cronDelete).toHaveBeenCalledWith("job-delete");
+      expect(apiMock.cronDelete).toHaveBeenCalledWith("job-delete", projectKey);
       expect(apiMock.allCronJobs).toHaveBeenCalledTimes(2);
     });
   });

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import type { CronRuntimeLogger } from "../../../src/cron/runtime/CronRuntime.js";
+import { createProjectId } from "../../../src/shared/paths/index.js";
 import { resolveCronPaths } from "../../../src/cron/storage/CronPaths.js";
 import { migrateCronStores } from "../../../src/cron/storage/CronStoreMigration.js";
 
@@ -22,7 +23,7 @@ function makePilotHome(): string {
 }
 
 function migrationMarker(pilotHome: string): string {
-  return join(pilotHome, "cron", "store-migration-v1.json");
+  return join(pilotHome, "cron", "store-migration-v2.json");
 }
 
 function writeProject(
@@ -117,6 +118,44 @@ describe("CronStoreMigration 任务迁移", () => {
     const sourceDir = join(pilotHome, "cron", "projects", "legacy-1");
     assert.deepEqual(readTaskFile(sourceDir).tasks, []);
     assert.ok(existsSync(migrationMarker(pilotHome)));
+  });
+
+  it("legacy Unicode 碰撞目录按完整项目身份拆分，未知 owner 保留", async () => {
+    const pilotHome = makePilotHome();
+    const parent = join(pilotHome, "workspace");
+    const child = join(parent, "项目甲");
+    const sibling = join(parent, "项目乙");
+    assert.equal(createProjectId(parent), createProjectId(child));
+    assert.equal(createProjectId(parent), createProjectId(sibling));
+    const legacyDir = writeProject(pilotHome, createProjectId(parent), {
+      tasks: [
+        makeTask({ taskId: "parent", projectKey: parent }),
+        makeTask({ taskId: "child", projectKey: child }),
+        makeTask({ taskId: "sibling", projectKey: sibling }),
+        makeTask({ taskId: "owner-unknown", projectKey: undefined }),
+      ],
+    });
+
+    await migrateCronStores({ pilotHome });
+
+    const paths = [parent, child, sibling].map(projectKey => resolveCronPaths({ pilotHome, projectKey }));
+    assert.equal(new Set(paths.map(path => path.projectDir)).size, 3);
+    assert.deepEqual(
+      paths.map(path => readTaskFile(path.projectDir).tasks.map(task => (task as { taskId: string }).taskId)),
+      [["parent"], ["child"], ["sibling"]],
+    );
+    assert.deepEqual(
+      readTaskFile(legacyDir).tasks.map(task => (task as { taskId: string }).taskId),
+      ["owner-unknown"],
+    );
+  });
+
+  it("Windows drive 与 Unicode 都参与 v2 目录身份", () => {
+    const pilotHome = makePilotHome();
+    const cDrive = resolveCronPaths({ pilotHome, projectKey: "C:\\work\\演示" });
+    const dDrive = resolveCronPaths({ pilotHome, projectKey: "D:\\work\\演示" });
+    assert.match(cDrive.projectId, /^v2~[a-f0-9]{64}$/);
+    assert.notEqual(cDrive.projectDir, dDrive.projectDir);
   });
 
   it("同 taskId 重复任务按 updatedAt 保留较新版本", async () => {
@@ -247,6 +286,66 @@ describe("CronStoreMigration run 记录", () => {
     // 源 events 文件被删除
     assert.ok(!existsSync(join(pilotHome, "cron", "projects", "legacy-1", "runs", "r1.events.jsonl")));
   });
+
+  it("已复制的完整 events 序列不重复追加，合法重复行保持不变", async () => {
+    const pilotHome = makePilotHome();
+    const eventLog = `${JSON.stringify({ seq: 1 })}\n${JSON.stringify({ seq: 1 })}\n${JSON.stringify({ seq: 2 })}\n`;
+    const sourceDir = writeProject(pilotHome, "legacy-1", {
+      tasks: [makeTask({ taskId: "t1", projectKey: "/tmp/alpha" })],
+      runHistory: `${JSON.stringify(makeRun({ runId: "r1", taskId: "t1", projectKey: "/tmp/alpha" }))}\n`,
+      events: { r1: eventLog },
+    });
+    const targetDir = resolveCronPaths({ pilotHome, projectKey: "/tmp/alpha" }).projectDir;
+    mkdirSync(join(targetDir, "runs"), { recursive: true });
+    writeFileSync(join(targetDir, "runs", "r1.events.jsonl"), eventLog);
+
+    await migrateCronStores({ pilotHome });
+
+    assert.equal(readFileSync(join(targetDir, "runs", "r1.events.jsonl"), "utf-8"), eventLog);
+    assert.ok(!existsSync(join(sourceDir, "runs", "r1.events.jsonl")));
+  });
+
+  it("staging 后中断会保留源数据，下一次执行补齐且不重复记录", async () => {
+    const pilotHome = makePilotHome();
+    const parent = join(pilotHome, "parent");
+    const child = join(pilotHome, "child");
+    const tasks = [
+      makeTask({ taskId: "shared", projectKey: parent }),
+      makeTask({ taskId: "shared", projectKey: child }),
+    ];
+    const runHistory =
+      [
+        JSON.stringify(makeRun({ runId: "copied-run", taskId: "shared", projectKey: parent })),
+        JSON.stringify(makeRun({ runId: "copied-run", taskId: "shared", projectKey: child })),
+        JSON.stringify(makeRun({ runId: "run-child", taskId: "shared", projectKey: child })),
+      ].join("\n") + "\n";
+    const eventLog = `${JSON.stringify({ text: "ha" })}\n${JSON.stringify({ text: "ha" })}\n${JSON.stringify({ text: "!" })}\n`;
+    const sourceDir = writeProject(pilotHome, "legacy-shared", {
+      tasks,
+      runHistory,
+      events: { "run-child": eventLog },
+    });
+    const sourceTasks = readFileSync(join(sourceDir, "tasks.json"), "utf-8");
+    const childPaths = resolveCronPaths({ pilotHome, projectKey: child });
+    const targetEvents = join(childPaths.runsDir, "run-child.events.jsonl");
+    mkdirSync(targetEvents, { recursive: true });
+
+    await assert.rejects(migrateCronStores({ pilotHome }));
+    assert.equal(readFileSync(join(sourceDir, "tasks.json"), "utf-8"), sourceTasks);
+    assert.equal(readFileSync(join(sourceDir, "run-history.jsonl"), "utf-8"), runHistory);
+    assert.equal(readFileSync(join(sourceDir, "runs", "run-child.events.jsonl"), "utf-8"), eventLog);
+    assert.equal(readTaskFile(childPaths.projectDir).tasks.length, 1);
+
+    rmSync(targetEvents, { recursive: true });
+    const previousEvent = `${JSON.stringify({ text: "Start" })}\n`;
+    writeFileSync(targetEvents, previousEvent + eventLog);
+    await migrateCronStores({ pilotHome });
+
+    assert.equal(readFileSync(targetEvents, "utf-8"), previousEvent + eventLog);
+    assert.equal(readTaskFile(childPaths.projectDir).tasks.length, 1);
+    assert.deepEqual(readTaskFile(sourceDir).tasks, []);
+    assert.ok(!existsSync(join(sourceDir, "runs", "run-child.events.jsonl")));
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -273,18 +372,18 @@ describe("CronStoreMigration 锁与标记", () => {
     assert.ok(warns.some(message => message.includes("stale lock")));
   });
 
-  it("marker 存在时跳过迁移（不获取锁、不改动任何文件）", async () => {
+  it("v1 marker 不跳过 v2 reconciliation", async () => {
     const pilotHome = makePilotHome();
     const rootDir = join(pilotHome, "cron");
     mkdirSync(rootDir, { recursive: true });
     writeFileSync(join(rootDir, "store-migration-v1.json"), "sentinel");
-    const lockPath = join(rootDir, ".store-migration.lock");
-    writeFileSync(lockPath, "fresh-lock");
+    writeProject(pilotHome, "legacy-1", { tasks: [makeTask({ taskId: "t1", projectKey: "/tmp/alpha" })] });
 
     await migrateCronStores({ pilotHome });
 
     assert.equal(readFileSync(join(rootDir, "store-migration-v1.json"), "utf-8"), "sentinel");
-    assert.equal(readFileSync(lockPath, "utf-8"), "fresh-lock");
+    assert.ok(existsSync(migrationMarker(pilotHome)));
+    assert.equal(readTasksFor(pilotHome, "/tmp/alpha").length, 1);
   });
 
   it("无 cron 项目时写完成标记并释放锁", async () => {
@@ -296,17 +395,21 @@ describe("CronStoreMigration 锁与标记", () => {
     assert.ok(!existsSync(join(pilotHome, "cron", ".store-migration.lock")));
   });
 
-  it("迁移完成后重复执行直接跳过（marker 短路）", async () => {
+  it("迁移完成后重复执行保持幂等，不重复任务或 run", async () => {
     const pilotHome = makePilotHome();
-    writeProject(pilotHome, "legacy-1", { tasks: [makeTask({ taskId: "t1", projectKey: "/tmp/alpha" })] });
+    writeProject(pilotHome, "legacy-1", {
+      tasks: [makeTask({ taskId: "t1", projectKey: "/tmp/alpha" })],
+      runHistory: `${JSON.stringify(makeRun({ runId: "r1", taskId: "t1", projectKey: "/tmp/alpha" }))}\n`,
+    });
 
     await migrateCronStores({ pilotHome });
-    // 篡改目标文件，验证第二次执行不再改写
     const targetDir = resolveCronPaths({ pilotHome, projectKey: "/tmp/alpha" }).projectDir;
-    writeFileSync(join(targetDir, "tasks.json"), "tampered");
+    const tasks = readFileSync(join(targetDir, "tasks.json"), "utf-8");
+    const runs = readFileSync(join(targetDir, "run-history.jsonl"), "utf-8");
 
     await migrateCronStores({ pilotHome });
 
-    assert.equal(readFileSync(join(targetDir, "tasks.json"), "utf-8"), "tampered");
+    assert.equal(readFileSync(join(targetDir, "tasks.json"), "utf-8"), tasks);
+    assert.equal(readFileSync(join(targetDir, "run-history.jsonl"), "utf-8"), runs);
   });
 });

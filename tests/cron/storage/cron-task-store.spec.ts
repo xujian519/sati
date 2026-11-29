@@ -94,6 +94,30 @@ describe("CronTaskStore.appendRunEvent fd 复用", () => {
     assert.equal(tasks[0]?.taskId, "t1");
   });
 
+  it("get/delete 按 projectKey 校验所有权", async () => {
+    const { store } = makeStore();
+    await store.putTask({
+      schemaVersion: 1,
+      taskId: "t-other",
+      message: "其他项目任务",
+      schedule: { type: "once", runAt: "2026-08-09T00:10:00.000Z" },
+      sessionKey: "cron/session",
+      channelKey: "feishu:cli",
+      projectKey: "/tmp/other",
+      createdAt: "2026-08-09T00:00:00.000Z",
+      updatedAt: "2026-08-09T00:00:00.000Z",
+      nextRunAt: "2026-08-09T00:10:00.000Z",
+      status: "scheduled",
+    });
+
+    assert.equal(await store.getTask("t-other", "/tmp/project"), undefined);
+    assert.equal((await store.getTask("t-other", "/tmp/other"))?.taskId, "t-other");
+    assert.equal(await store.deleteTask("t-other", "/tmp/project"), false);
+    assert.equal((await store.listTasks()).length, 1);
+    assert.equal(await store.deleteTask("t-other", "/tmp/other"), true);
+    assert.deepEqual(await store.listTasks(), []);
+  });
+
   it("损坏的 tasks.json 备份为 .corrupt-<ts>，而非静默清空数据", async () => {
     const { store, paths } = makeStore();
     mkdirSync(paths.projectDir, { recursive: true });

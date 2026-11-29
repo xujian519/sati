@@ -1,5 +1,6 @@
 import { copyFile, mkdir, open, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { resolveProjectIdentityPath } from "../../shared/paths/index.js";
 import type { CronRuntimeLogger } from "../runtime/CronRuntime.js";
 import { CRON_MIGRATION_LOCK_RETRY_MS } from "../../shared/timeouts.js";
 import { cronRunEventsPath, resolveCronPaths } from "./CronPaths.js";
@@ -16,22 +17,14 @@ type StoreSnapshot = {
 
 const LOCK_STALE_MS = 10 * 60_000;
 
-/** 迁移完成标记文件内容。 */
+/** 迁移完成标记文件内容；marker 只记录完成时间，不作为跳过 reconciliation 的条件。 */
 function migrationMarkerJson(): string {
-  return `${JSON.stringify({ version: 1, completedAt: new Date().toISOString() }, null, 2)}\n`;
+  return `${JSON.stringify({ version: 2, completedAt: new Date().toISOString() }, null, 2)}\n`;
 }
 
 export async function migrateCronStores(input: { pilotHome: string; logger?: CronRuntimeLogger }): Promise<void> {
   const rootDir = resolve(input.pilotHome, "cron");
-  // 已迁移完成则直接跳过，避免重复获取锁和重读快照（锁争用最坏可等待 10s）
-  const markerPath = resolve(rootDir, "store-migration-v1.json");
-  try {
-    await stat(markerPath);
-    input.logger?.info?.("cron store migration already completed, skipping.");
-    return;
-  } catch {
-    // marker 不存在，继续迁移
-  }
+  const markerPath = resolve(rootDir, "store-migration-v2.json");
   const releaseLock = await acquireMigrationLock(rootDir, input.logger);
   try {
     const snapshots = await readSnapshots(resolve(rootDir, "projects"));
@@ -87,7 +80,7 @@ export async function migrateCronStores(input: { pilotHome: string; logger?: Cro
       bucket.records = dedupeRuns(bucket.records);
     }
 
-    await stageDestinationData(snapshots, finalTasks, finalRuns, input.logger);
+    await stageDestinationData(snapshots, finalTasks, finalRuns);
     await migrateRunEvents(snapshots, runTargets, input.logger);
     await writeFinalSnapshots(snapshots, finalTasks, finalRuns);
     await writeFile(markerPath, migrationMarkerJson(), "utf-8");
@@ -119,8 +112,11 @@ async function readSnapshots(projectsDir: string): Promise<StoreSnapshot[]> {
 
 async function readTasks(path: string): Promise<Pick<StoreSnapshot, "tasks" | "taskFileWritable">> {
   try {
-    const parsed = JSON.parse(await readFile(path, "utf-8")) as { tasks?: unknown };
-    if (!Array.isArray(parsed.tasks)) {
+    const parsed = JSON.parse(await readFile(path, "utf-8")) as {
+      schemaVersion?: unknown;
+      tasks?: unknown;
+    } | null;
+    if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.tasks)) {
       return { tasks: [], taskFileWritable: false };
     }
     return { tasks: parsed.tasks, taskFileWritable: true };
@@ -211,21 +207,31 @@ async function stageDestinationData(
   snapshots: StoreSnapshot[],
   finalTasks: Map<string, unknown[]>,
   finalRuns: Map<string, { records: JsonRecord[]; invalidLines: string[] }>,
-  logger?: CronRuntimeLogger,
 ): Promise<void> {
   const originals = new Map(snapshots.map(snapshot => [snapshot.dir, snapshot]));
   for (const [dir, tasks] of finalTasks) {
     const original = originals.get(dir);
     if (original && !original.taskFileWritable) continue;
-    await writeTaskFile(dir, dedupeTasks([...(original?.tasks ?? []), ...tasks], logger, dir));
+    // 所有目标写入完成前保留源记录；中断后的下一次迁移只补缺失部分。
+    const existing = original?.tasks ?? [];
+    const additions = findUnstagedRecords(existing, tasks);
+    if (additions.length > 0) await writeTaskFile(dir, [...existing, ...additions]);
   }
   for (const [dir, bucket] of finalRuns) {
     const original = originals.get(dir);
+    const existing = original?.runs ?? [];
+    const additions = findUnstagedRecords(existing, bucket.records);
+    if (additions.length === 0) continue;
     await writeRunFile(dir, {
-      records: dedupeRuns([...(original?.runs ?? []), ...bucket.records]),
-      invalidLines: [...new Set([...(original?.invalidRunLines ?? []), ...bucket.invalidLines])],
+      records: [...existing, ...additions],
+      invalidLines: original?.invalidRunLines ?? [],
     });
   }
+}
+
+function findUnstagedRecords<T>(existing: T[], records: T[]): T[] {
+  const saved = new Set(existing.map(record => JSON.stringify(record)));
+  return records.filter(record => !saved.has(JSON.stringify(record)));
 }
 
 async function writeFinalSnapshots(
@@ -280,8 +286,8 @@ async function migrateRunEvents(
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
-      const merged = mergeJsonLines(targetRaw, sourceRaw);
-      await atomicWrite(targetPath, merged);
+      const merged = mergeRunEventLogs(targetRaw, sourceRaw);
+      if (merged !== targetRaw) await atomicWrite(targetPath, merged);
       await unlink(sourcePath).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") {
           logger?.warn("cron migration could not remove source run event file", {
@@ -361,9 +367,18 @@ function compareRun(left: JsonRecord, right: JsonRecord): number {
   );
 }
 
-function mergeJsonLines(left: string, right: string): string {
-  const lines = new Set(`${left}\n${right}`.split("\n").filter(line => line.trim().length > 0));
-  return lines.size ? `${[...lines].join("\n")}\n` : "";
+function mergeRunEventLogs(target: string, source: string): string {
+  // 中断迁移可能已把完整 source 序列写入 target。按完整行序列判断，
+  // 保留事件顺序与重复行，不能用逐行 Set 把合法重复事件吞掉。
+  const existing = terminateJsonLines(target);
+  const incoming = terminateJsonLines(source);
+  if (existing.startsWith(incoming) || existing.includes(`\n${incoming}`)) return target;
+  if (incoming.startsWith(existing)) return source;
+  return existing + source;
+}
+
+function terminateJsonLines(raw: string): string {
+  return raw && !raw.endsWith("\n") ? `${raw}\n` : raw;
 }
 
 async function atomicWrite(path: string, content: string): Promise<void> {
@@ -416,7 +431,7 @@ async function acquireMigrationLock(rootDir: string, logger?: CronRuntimeLogger)
 }
 
 function normalizedProjectKey(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? resolve(value) : undefined;
+  return typeof value === "string" && value.trim() ? resolveProjectIdentityPath(value) : undefined;
 }
 
 function isRecord(value: unknown): value is JsonRecord {

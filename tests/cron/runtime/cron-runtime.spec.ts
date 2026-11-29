@@ -35,6 +35,21 @@ function makeRuntime() {
   return { runtime, store };
 }
 
+describe("CronRuntime project ownership", () => {
+  it("misplaced task 不可见，也不能被停止或删除", async () => {
+    const { runtime, store } = makeRuntime();
+    await store.putTask(makeTask({ taskId: "misplaced", projectKey: "/project/other" }));
+
+    assert.deepEqual((await runtime.listTasks()).tasks, []);
+    assert.equal(await runtime.hasTask("misplaced"), false);
+    assert.deepEqual(await runtime.deleteTask({ taskId: "misplaced", projectKey: PROJECT_KEY, stopRunning: true }), {
+      deleted: false,
+    });
+    assert.deepEqual(await runtime.deleteTask({ taskId: "misplaced" }), { deleted: false, stoppedRunId: undefined });
+    assert.equal((await store.listTasks()).length, 1);
+  });
+});
+
 describe("CronRuntime.updateTask", () => {
   it("updates message and cron expression, keeps identity, recomputes nextRunAt", async () => {
     const { runtime, store } = makeRuntime();
