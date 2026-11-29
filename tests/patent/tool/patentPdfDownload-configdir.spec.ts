@@ -96,12 +96,22 @@ test("配置 downloadDir：落到 <downloadDir>/YYYY-MM-DD（仍追加日期子�
 
 test("配置 downloadDir 含 ~/ 前缀：展开到 $HOME（review#1）", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "pdf-configdir-test-"));
-  const expected = resolve(homedir(), "pdf-tilde-test", datePart());
+  // 不往真实 home 落盘（沙箱与受限 CI 会 EACCES）：临时目录伪装成 HOME。
+  // POSIX 上 os.homedir() 优先读 HOME 环境变量，走的是与真实 home 完全相同的展开路径。
+  const fakeHome = mkdtempSync(join(tmpdir(), "pdf-home-"));
+  const previousHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  try {
+    const expected = resolve(homedir(), "pdf-tilde-test", datePart());
 
-  const { data, onDisk } = await runTool(cwd, { downloadDir: "~/pdf-tilde-test" });
+    const { data, onDisk } = await runTool(cwd, { downloadDir: "~/pdf-tilde-test" });
 
-  assert.equal(data.outputDir, expected);
-  assert.ok(existsSync(onDisk), "文件应落在 $HOME 展开后的目录");
+    assert.equal(data.outputDir, expected);
+    assert.ok(existsSync(onDisk), "文件应落在 $HOME 展开后的目录");
+  } finally {
+    if (previousHome === undefined) delete process.env.HOME;
+    else process.env.HOME = previousHome;
+  }
 });
 
 test("优先级：入参 outputDir 覆盖配置 downloadDir", async () => {
