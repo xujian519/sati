@@ -1,17 +1,17 @@
 # Sati 技术债务指标基线与趋势
 
 > 由 `node scripts/measure-techdebt.mjs --update` 自动生成，谨防手工编辑。
-> 最近一次快照：**2026-11-28**
+> 最近一次快照：**2026-11-29**
 
 ## 规模
 
 | 维度 | 值 |
 |---|---|
-| src TS 文件 / 行数 | 1257 / 226468 |
+| src TS 文件 / 行数 | 1257 / 226660 |
 | src JS 文件 | 0 |
 | tests 文件 | 749 |
-| ui/src 文件 / 行数 | 801 / 112332 |
-| ui/server 文件 / 行数 | 149 / 38945 |
+| ui/src 文件 / 行数 | 801 / 112344 |
+| ui/server 文件 / 行数 | 150 / 39123 |
 
 ## 指标口径
 
@@ -32,9 +32,9 @@
 | `as unknown as`（双重断言） | 29 | ui/src(21) · knowledge(5) · adapters(1) |
 | 裸 `console.*` | 6 | ui/server(6) |
 | 空 `catch {}` | 0 | — |
-| 无参 `catch {`（总计） | 721 | ui/server(158) · ui/src(126) · adapters(72) |
+| 无参 `catch {`（总计） | 722 | ui/server(158) · ui/src(126) · adapters(72) |
 | ↳ **无注释**（隐患类，目标） | **0** | — |
-| ↳ 已带意图注释 | 721 | — |
+| ↳ 已带意图注释 | 722 | — |
 | `TODO/HACK/FIXME/XXX` | 11 | always-on(4) · tests(4) · ui/src(2) |
 | 分层违规 `ui/server→src` | 15 | — |
 | 分层违规 `src→ui` | 0 | — |
@@ -58,8 +58,8 @@
 | `ui/src/components/chat-v2/ComposerV2.tsx` | `ComposerV2` | 400 | function |
 | `ui/src/components/settings/view/agentSearch/components/ToolsSection.tsx` | `ToolsSection` | 399 | function |
 | `ui/src/components/settings/view/integrations/im/components/WeComChannelSection.tsx` | `WeComChannelSection` | 395 | function |
+| `ui/src/components/main-content-v2/CronV2.test.tsx` | `(anonymous)` | 387 | arrow |
 | `ui/src/components/app-shell/SidebarV2.tsx` | `SidebarV2` | 385 | function |
-| `ui/src/components/main-content-v2/CronV2.test.tsx` | `(anonymous)` | 384 | arrow |
 | `ui/src/components/app-shell/MainAreaV2.tsx` | `MainAreaV2Content` | 381 | function |
 | `ui/src/types/annotationReference.spec.ts` | `(anonymous)` | 381 | arrow |
 | `src/tool/builtin/patentFigureProject.ts` | `createPatentFigureProjectTool` | 380 | function |

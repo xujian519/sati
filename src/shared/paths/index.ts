@@ -6,6 +6,7 @@ export {
   createProjectIdAsync,
   createCollisionResistantProjectId,
   resolveProjectStorageId,
+  resolveProjectIdentityPath,
   getPilotConfigFilePath,
   getPilotExtensionPaths,
   getPilotProjectConfigFilePath,

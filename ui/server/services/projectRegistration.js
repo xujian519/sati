@@ -174,6 +174,7 @@ async function findRegisteredProjectByPath(projectsDir, requestedPath) {
   }
   const entries = await fs.readdir(projectsDir, { withFileTypes: true }).catch(() => []);
   const requestedReal = await fs.realpath(requested).catch(() => null);
+  let alias = null;
   for (const entry of entries) {
     if (!entry.isDirectory()) {
       continue;
@@ -185,9 +186,9 @@ async function findRegisteredProjectByPath(projectsDir, requestedPath) {
     if (path.resolve(root) === requested) {
       return root;
     }
-    if (requestedReal && (await fs.realpath(root).catch(() => null)) === requestedReal) {
-      return root;
+    if (!alias && requestedReal && (await fs.realpath(root).catch(() => null)) === requestedReal) {
+      alias = root;
     }
   }
-  return null;
+  return alias;
 }

@@ -1,7 +1,8 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import type { Dirent } from "node:fs";
+import { statSync, type Dirent } from "node:fs";
 import { resolve } from "node:path";
 import type { SessionConfigOverrides } from "../../always-on/runtime/SessionConfigOverrides.js";
+import { resolveProjectIdentityPath } from "../../shared/paths/index.js";
 import type { Gateway } from "../../gateway/index.js";
 import type { TelemetryClient } from "../../telemetry/index.js";
 import type { SatiToolDefinition } from "../../tool/index.js";
@@ -48,7 +49,8 @@ export class CronManager {
 
   private readonly pilotHome: string;
   private readonly runtimes = new Map<string, CronRuntime>();
-  private readonly starting = new Map<string, Promise<void>>();
+  private readonly runtimesByDirectory = new Map<string, CronRuntime>();
+  private readonly starting = new Map<CronRuntime, Promise<void>>();
   private readonly tools: SatiToolDefinition[];
   private gateway?: Gateway;
   private started = false;
@@ -83,10 +85,20 @@ export class CronManager {
     if (!this.gateway) {
       throw new Error("CronManager.start called before bindGateway.");
     }
-    await migrateCronStores({
-      pilotHome: this.pilotHome,
-      logger: this.options.logger,
-    });
+    try {
+      await migrateCronStores({
+        pilotHome: this.pilotHome,
+        logger: this.options.logger,
+      });
+    } catch (error) {
+      // reconciliation 每次启动都抢锁；锁被占用或上次迁移被强杀留下陈旧锁时会失败。
+      // 此时不能阻止 cron 启动（否则已排定任务静默停摆），先按现有目录结构运行，
+      // 下次启动会再次尝试。降级必须可见：谁因此漏了什么写清楚。
+      this.options.logger?.warn("cron store migration failed; starting with existing stores", {
+        error: error instanceof Error ? error.message : String(error),
+        consequence: "Tasks stored under a not-yet-migrated legacy directory stay invisible until migration succeeds.",
+      });
+    }
     this.started = true;
     const projectKeys = await discoverCronProjectKeys(this.pilotHome, this.options.logger);
     for (const projectKey of projectKeys) {
@@ -102,13 +114,14 @@ export class CronManager {
       await runtime.stop();
     }
     this.runtimes.clear();
+    this.runtimesByDirectory.clear();
     this.starting.clear();
   }
 
   async createTask(input: CronCreateInput): Promise<CronCreateResult> {
     const projectKey = requireProjectKey(input.projectKey);
     const runtime = await this.ensureRuntime(projectKey);
-    return runtime.createTask({ ...input, projectKey });
+    return runtime.createTask({ ...input, projectKey: runtime.projectKey });
   }
 
   async updateTask(input: CronUpdateInput): Promise<CronUpdateResult> {
@@ -145,7 +158,7 @@ export class CronManager {
   async deleteTask(input: CronDeleteInput): Promise<CronDeleteResult> {
     const runtime = await this.resolveTaskRuntime(input.taskId, input.projectKey);
     if (!runtime) return { deleted: false };
-    return runtime.deleteTask(input);
+    return runtime.deleteTask({ ...input, projectKey: runtime.projectKey });
   }
 
   async stopTask(input: CronStopInput): Promise<CronStopResult> {
@@ -175,9 +188,17 @@ export class CronManager {
 
   private async ensureRuntime(projectKeyInput: string): Promise<CronRuntime> {
     const projectKey = resolve(projectKeyInput);
-    const existing = this.runtimes.get(projectKey);
+    const identity = resolveProjectIdentityPath(projectKey);
+    const atPath = this.runtimes.get(identity);
+    const directory = atPath ? undefined : getProjectDirectoryIdentity(identity);
+    const atDirectory = directory ? this.runtimesByDirectory.get(directory) : undefined;
+    // case-only rename 后 realpath 拼写会变化，但目录仍是同一个；仅当候选
+    // 当前 identity 与请求一致时复用，避免把 case-sensitive 的不同项目合并。
+    const existing =
+      atPath ??
+      (atDirectory && resolveProjectIdentityPath(atDirectory.projectKey) === identity ? atDirectory : undefined);
     if (existing) {
-      await this.starting.get(projectKey);
+      await this.starting.get(existing);
       return existing;
     }
 
@@ -196,20 +217,25 @@ export class CronManager {
       skipToolCreation: true,
     });
     if (this.gateway) runtime.bindGateway(this.gateway);
-    this.runtimes.set(projectKey, runtime);
+    this.runtimes.set(identity, runtime);
+    if (directory) this.runtimesByDirectory.set(directory, runtime);
     try {
-      await writeProjectMarker(runtime.paths.projectDir, projectKey);
-      if (this.started) {
-        const pending = runtime.start().finally(() => this.starting.delete(projectKey));
-        this.starting.set(projectKey, pending);
-        await pending;
-      }
+      const pending = writeProjectMarker(runtime.paths.projectDir, projectKey)
+        .then(async () => {
+          if (this.started) await runtime.start();
+        })
+        .finally(() => this.starting.delete(runtime));
+      this.starting.set(runtime, pending);
+      await pending;
     } catch (error) {
       // 启动失败必须回滚注册表：否则 runtime 留在 runtimes 里，后续 ensureRuntime
       // 命中 existing 分支拿到一个从未启动的 runtime，定时任务静默不触发且无重试。
       // 回滚后下次调用会重建并重试；stop() 兜底回收可能已部分启动的 scheduler。
-      this.runtimes.delete(projectKey);
-      this.starting.delete(projectKey);
+      this.runtimes.delete(identity);
+      if (directory && this.runtimesByDirectory.get(directory) === runtime) {
+        this.runtimesByDirectory.delete(directory);
+      }
+      this.starting.delete(runtime);
       await runtime.stop().catch(() => undefined);
       throw error;
     }
@@ -227,16 +253,18 @@ export class CronManager {
   private async resolveTaskRuntime(taskId: string, projectKey?: string): Promise<CronRuntime | undefined> {
     if (projectKey) {
       const runtime = await this.ensureRuntime(projectKey);
-      return (await runtime.listTasks()).tasks.some(task => task.taskId === taskId) ? runtime : undefined;
+      return (await runtime.hasTask(taskId)) ? runtime : undefined;
     }
     const matches: CronRuntime[] = [];
     for (const runtime of this.runtimes.values()) {
-      if ((await runtime.listTasks()).tasks.some(task => task.taskId === taskId)) {
+      if (await runtime.hasTask(taskId)) {
         matches.push(runtime);
       }
     }
     if (matches.length > 1) {
-      throw new Error(`Cron task id is ambiguous across projects: ${taskId}`);
+      throw Object.assign(new Error(`Cron task id is ambiguous across projects: ${taskId}`), {
+        code: "cron_task_ambiguous",
+      });
     }
     return matches[0];
   }
@@ -257,10 +285,25 @@ export class CronManager {
       }
     }
     if (matches.length > 1) {
-      throw new Error(`Cron run identifier is ambiguous across projects: ${input.runId ?? input.taskId}`);
+      throw Object.assign(
+        new Error(`Cron run identifier is ambiguous across projects: ${input.runId ?? input.taskId}`),
+        {
+          code: "cron_task_ambiguous",
+        },
+      );
     }
     return matches[0];
   }
+}
+
+function getProjectDirectoryIdentity(projectPath: string): string | undefined {
+  try {
+    const info = statSync(projectPath, { bigint: true, throwIfNoEntry: false });
+    if (info?.isDirectory() && info.ino !== 0n) return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+  } catch {
+    // 无法读取目录 identity 时退回 realpath key。
+  }
+  return undefined;
 }
 
 export function createCronManager(options: CreateCronManagerOptions): CronManager {

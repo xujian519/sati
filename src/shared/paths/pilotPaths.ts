@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { brandEnv, ENV_KEY } from "../../env.js";
 import { findCanonicalProjectRoot } from "./findCanonicalProjectRoot.js";
 
@@ -80,6 +80,18 @@ export function createCollisionResistantProjectId(projectRoot: string): string {
   const legacyId = createLegacyProjectId(normalizedRoot);
   const digest = createHash("sha1").update(normalizedRoot).digest("hex").slice(0, 10);
   return `${legacyId}--${digest}`;
+}
+
+/** Resolve the on-disk spelling while preserving the names of missing entries. */
+export function resolveProjectIdentityPath(projectRoot: string): string {
+  const absolute = resolve(projectRoot);
+  try {
+    return realpathSync.native(absolute);
+  } catch {
+    // 目标尚不存在（或不可读取）时保留其 basename，借最近可解析父级稳定身份。
+    const parent = dirname(absolute);
+    return parent === absolute ? absolute : resolve(resolveProjectIdentityPath(parent), basename(absolute));
+  }
 }
 
 /**

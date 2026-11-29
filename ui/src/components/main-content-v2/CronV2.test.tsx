@@ -184,31 +184,34 @@ describe("CronV2", () => {
   });
 
   it("runs a scheduled cron job immediately and refreshes", async () => {
-    setup([makeJob({ id: "job-run", prompt: "Run this now", status: "scheduled" })]);
+    const projectKey = "C:\\work\\演示";
+    setup([makeJob({ id: "job-run", prompt: "Run this now", status: "scheduled", projectKey })]);
 
     await screen.findByText("Run this now");
     fireEvent.click(screen.getByRole("button", { name: /Run Now/ }));
 
     await waitFor(() => {
-      expect(apiMock.cronRunNow).toHaveBeenCalledWith("job-run");
+      expect(apiMock.cronRunNow).toHaveBeenCalledWith("job-run", projectKey);
       expect(apiMock.allCronJobs).toHaveBeenCalledTimes(2);
     });
   });
 
   it("stops a running cron job and refreshes", async () => {
-    setup([makeJob({ id: "job-stop", prompt: "Stop this job", status: "running" })]);
+    const projectKey = "C:\\work\\演示";
+    setup([makeJob({ id: "job-stop", prompt: "Stop this job", status: "running", projectKey })]);
 
     await screen.findByText("Stop this job");
     fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
 
     await waitFor(() => {
-      expect(apiMock.cronStop).toHaveBeenCalledWith("job-stop");
+      expect(apiMock.cronStop).toHaveBeenCalledWith("job-stop", projectKey);
       expect(apiMock.allCronJobs).toHaveBeenCalledTimes(2);
     });
   });
 
   it("deletes a cron job only after inline confirmation", async () => {
-    setup([makeJob({ id: "job-delete", prompt: "Delete this job" })]);
+    const projectKey = "C:\\work\\演示";
+    setup([makeJob({ id: "job-delete", prompt: "Delete this job", projectKey })]);
 
     await screen.findByText("Delete this job");
     fireEvent.click(screen.getByTitle("Delete"));
@@ -223,7 +226,7 @@ describe("CronV2", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Task" }));
 
     await waitFor(() => {
-      expect(apiMock.cronDelete).toHaveBeenCalledWith("job-delete");
+      expect(apiMock.cronDelete).toHaveBeenCalledWith("job-delete", projectKey);
       expect(apiMock.allCronJobs).toHaveBeenCalledTimes(2);
     });
   });

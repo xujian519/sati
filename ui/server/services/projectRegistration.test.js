@@ -5,7 +5,7 @@
  * 这是「授权来源」的判据层：root 只能由登记推出。覆盖 id 形态、`.cwd` 标记的合法性、
  * 无标记时的 legacy 反推，以及**每次访问重新落盘读取**（登记被改指 / 删除后立刻失效）。
  */
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -110,6 +110,36 @@ describe("已注册项目的 root 解析", () => {
 
     // 词法不等、realpath 相同 → 认；返回值仍是**登记里的**路径，不是请求方给的那条
     expect(await resolveRegisteredProject(alias, f.home)).toBe(f.workspace);
+  });
+
+  it("case-only rename 后精确登记优先于 realpath alias", async context => {
+    const f = await fixture();
+    const original = path.join(f.root, "Workspace");
+    const renamed = path.join(f.root, "workspace");
+    await mkdir(original);
+    const aliasExists = await stat(renamed).then(
+      () => true,
+      error => {
+        if (error?.code === "ENOENT") return false;
+        throw error;
+      },
+    );
+    if (!aliasExists) {
+      context.skip("The test workspace uses case-sensitive paths");
+      return;
+    }
+    await f.register(original, "case-alias");
+    const intermediate = path.join(f.root, "case-rename");
+    await rename(original, intermediate);
+    await rename(intermediate, renamed);
+
+    expect(await resolveRegisteredProject(renamed, f.home)).toBe(original);
+    const exact = await f.register(renamed, createCollisionResistantProjectId(renamed));
+    expect(await resolveRegisteredProject(renamed, f.home)).toBe(renamed);
+    expect(await resolveRegisteredProject(original, f.home)).toBe(original);
+
+    await rm(exact.storage, { recursive: true });
+    expect(await resolveRegisteredProject(renamed, f.home)).toBe(original);
   });
 
   it("工作区已消失时仍按 id 解析成功（可用性由文件路由判）", async () => {

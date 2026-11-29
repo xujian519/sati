@@ -24,6 +24,22 @@ import { MEMORY_DASHBOARD_DIR } from "./memory.js";
 
 const router = Router();
 
+const CRON_AMBIGUOUS_MESSAGE =
+  "This scheduled task ID matches multiple projects. Select the task in its project and try again.";
+
+/**
+ * cron 端点的公共错误映射：同一 taskId 跨项目歧义是稳定的 409 契约，
+ * 必须与 delete 一致地覆盖 update / run-now / stop，而不是退化成 500。
+ * 返回 true 表示已写出响应。
+ */
+function respondCronRouteError(res, error) {
+  if (error?.code === "cron_task_ambiguous") {
+    res.status(409).json({ code: error.code, error: CRON_AMBIGUOUS_MESSAGE });
+    return true;
+  }
+  return false;
+}
+
 // index.js 以 ui/server 为基准算 `../../.git`；本模块在 routes/ 层，需多上一级。
 const installMode = fs.existsSync(path.join(import.meta.dirname, "..", "..", "..", ".git")) ? "git" : "npm";
 
@@ -189,6 +205,7 @@ router.put("/api/always-on/cron-jobs/:taskId", authenticateToken, async (req, re
     }
     res.json(result);
   } catch (error) {
+    if (respondCronRouteError(res, error)) return;
     logger.error("[always-on-cron-update] failed:", error);
     res.status(500).json({ error: error?.message || "cron update failed" });
   }
@@ -203,6 +220,7 @@ router.post("/api/always-on/cron-jobs/:taskId/run-now", authenticateToken, async
     });
     res.json(result);
   } catch (error) {
+    if (respondCronRouteError(res, error)) return;
     logger.error("[always-on-cron-run-now] failed:", error);
     res.status(500).json({ error: error?.message || "cron run-now failed" });
   }
@@ -217,25 +235,36 @@ router.post("/api/always-on/cron-jobs/:taskId/stop", authenticateToken, async (r
     });
     res.json(result);
   } catch (error) {
+    if (respondCronRouteError(res, error)) return;
     logger.error("[always-on-cron-stop] failed:", error);
     res.status(500).json({ error: error?.message || "cron stop failed" });
   }
 });
 
-router.delete("/api/always-on/cron-jobs/:taskId", authenticateToken, async (req, res) => {
-  try {
-    const gateway = await getSatiGateway();
-    const result = await gateway.cronDelete({
-      taskId: req.params.taskId,
-      projectKey: req.body?.projectKey || req.query?.projectKey || undefined,
-      stopRunning: true,
-    });
-    res.json(result);
-  } catch (error) {
-    logger.error("[always-on-cron-delete] failed:", error);
-    res.status(500).json({ error: error?.message || "cron delete failed" });
-  }
-});
+export function createCronDeleteHandler({ getGateway }) {
+  return async function handleCronDelete(req, res) {
+    const projectKey = req.body?.projectKey ?? req.query?.projectKey ?? undefined;
+    if (projectKey !== undefined && (typeof projectKey !== "string" || !projectKey.trim())) {
+      res.status(400).json({ error: "Cron projectKey must be a non-empty string." });
+      return;
+    }
+    try {
+      const gateway = await getGateway();
+      const result = await gateway.cronDelete({ taskId: req.params.taskId, projectKey, stopRunning: true });
+      res.json(result);
+    } catch (error) {
+      if (respondCronRouteError(res, error)) return;
+      logger.error("[always-on-cron-delete] failed:", error);
+      res.status(500).json({ error: error?.message || "cron delete failed" });
+    }
+  };
+}
+
+router.delete(
+  "/api/always-on/cron-jobs/:taskId",
+  authenticateToken,
+  createCronDeleteHandler({ getGateway: getSatiGateway }),
+);
 
 router.get("/api/ccr/health", authenticateToken, (_req, res) => {
   res.json({
