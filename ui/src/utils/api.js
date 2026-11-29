@@ -235,10 +235,16 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
-  cronRunNow: taskId =>
-    authenticatedFetch(`/api/always-on/cron-jobs/${encodeURIComponent(taskId)}/run-now`, { method: "POST" }),
-  cronStop: taskId =>
-    authenticatedFetch(`/api/always-on/cron-jobs/${encodeURIComponent(taskId)}/stop`, { method: "POST" }),
+  cronRunNow: (taskId, projectKey) =>
+    authenticatedFetch(`/api/always-on/cron-jobs/${encodeURIComponent(taskId)}/run-now`, {
+      method: "POST",
+      ...(projectKey ? { body: JSON.stringify({ projectKey }) } : {}),
+    }),
+  cronStop: (taskId, projectKey) =>
+    authenticatedFetch(`/api/always-on/cron-jobs/${encodeURIComponent(taskId)}/stop`, {
+      method: "POST",
+      ...(projectKey ? { body: JSON.stringify({ projectKey }) } : {}),
+    }),
   cronDelete: (taskId, projectKey) =>
     authenticatedFetch(`/api/always-on/cron-jobs/${encodeURIComponent(taskId)}`, {
       method: "DELETE",

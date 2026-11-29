@@ -1,7 +1,8 @@
 // @vitest-environment node
 import express from "express";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createCronDeleteHandler } from "./system.js";
+import router, { createCronDeleteHandler } from "./system.js";
+import { getSatiGateway } from "../sati-bridge.js";
 
 vi.mock("../sati-bridge.js", () => ({
   getRouterDashboardData: vi.fn(),
@@ -47,6 +48,31 @@ describe("Cron delete route", () => {
     expect(cronDelete).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["run-now", "POST", `${url}/run-now`, "cronRunNow", undefined],
+    ["stop", "POST", `${url}/stop`, "cronStop", undefined],
+    [
+      "update",
+      "PUT",
+      url,
+      "cronUpdate",
+      JSON.stringify({ message: "hello", schedule: { type: "once", runAt: "2026-08-05T11:00:00.000Z" } }),
+    ],
+  ])(
+    "returns the same 409 contract for an ambiguous %s request",
+    async (_label, method, requestPath, methodName, body) => {
+      vi.mocked(getSatiGateway).mockResolvedValue({
+        [methodName]: vi.fn(async () => {
+          throw Object.assign(new Error("Ambiguous task"), { code: "cron_task_ambiguous" });
+        }),
+      });
+      const response = await requestJson(mountedRouterApp(), requestPath, { method, body });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ code: "cron_task_ambiguous" });
+    },
+  );
+
   it("returns a conflict when a legacy request matches several projects", async () => {
     const cronDelete = vi.fn(async () => {
       throw Object.assign(new Error("Ambiguous task"), { code: "cron_task_ambiguous" });
@@ -57,6 +83,13 @@ describe("Cron delete route", () => {
     expect(response.body).toMatchObject({ code: "cron_task_ambiguous" });
   });
 });
+
+function mountedRouterApp() {
+  const app = express();
+  app.use(express.json());
+  app.use(router);
+  return app;
+}
 
 function createCronDeleteApp(cronDelete) {
   const app = express();

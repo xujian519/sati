@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rename, rm, stat } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, open, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -61,6 +61,41 @@ async function pathExists(path: string): Promise<boolean> {
     throw error;
   }
 }
+
+test("start keeps cron available when the migration lock cannot be acquired", async t => {
+  const pilotHome = await mkdtemp(join(tmpdir(), "cron-manager-"));
+  const cronDir = join(pilotHome, "cron");
+  await mkdir(cronDir, { recursive: true });
+  const warnings: string[] = [];
+  const manager = new CronManager({
+    config: defaultCronConfig(),
+    pilotHome,
+    now: () => FIXED_NOW,
+    logger: {
+      info: () => {},
+      warn: message => warnings.push(message),
+    },
+  });
+  manager.bindGateway(makeFakeGateway());
+  try {
+    await chmod(cronDir, 0o500);
+    const probe = await open(join(cronDir, "probe"), "wx").catch(() => null);
+    if (probe) {
+      await probe.close();
+      t.skip("The test process can still write to a read-only directory (e.g. running as root)");
+      return;
+    }
+
+    // 锁不可获取时迁移失败，但 cron 必须继续启动；降级通过 warn 显式可见。
+    await manager.start();
+    assert.equal(warnings.filter(message => message.includes("migration failed")).length, 1);
+    assert.deepEqual(await manager.listTasks(), { tasks: [] });
+  } finally {
+    await chmod(cronDir, 0o700);
+    await manager.stop().catch(() => undefined);
+    await rm(pilotHome, { recursive: true, force: true });
+  }
+});
 
 test("createTask requires a projectKey", async () => {
   const { manager, cleanup } = await makeManager();

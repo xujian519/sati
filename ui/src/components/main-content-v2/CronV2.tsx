@@ -1008,9 +1008,9 @@ function CronJobRow({
     try {
       const response =
         action === "runNow"
-          ? await api.cronRunNow(job.id)
+          ? await api.cronRunNow(job.id, job.projectKey)
           : action === "stop"
-            ? await api.cronStop(job.id)
+            ? await api.cronStop(job.id, job.projectKey)
             : await api.cronDelete(job.id, job.projectKey);
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { error?: string };

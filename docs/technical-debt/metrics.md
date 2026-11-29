@@ -7,11 +7,11 @@
 
 | 维度 | 值 |
 |---|---|
-| src TS 文件 / 行数 | 1257 / 226645 |
+| src TS 文件 / 行数 | 1257 / 226660 |
 | src JS 文件 | 0 |
 | tests 文件 | 749 |
-| ui/src 文件 / 行数 | 801 / 112336 |
-| ui/server 文件 / 行数 | 150 / 39077 |
+| ui/src 文件 / 行数 | 801 / 112344 |
+| ui/server 文件 / 行数 | 150 / 39123 |
 
 ## 指标口径
 
@@ -58,8 +58,8 @@
 | `ui/src/components/chat-v2/ComposerV2.tsx` | `ComposerV2` | 400 | function |
 | `ui/src/components/settings/view/agentSearch/components/ToolsSection.tsx` | `ToolsSection` | 399 | function |
 | `ui/src/components/settings/view/integrations/im/components/WeComChannelSection.tsx` | `WeComChannelSection` | 395 | function |
+| `ui/src/components/main-content-v2/CronV2.test.tsx` | `(anonymous)` | 387 | arrow |
 | `ui/src/components/app-shell/SidebarV2.tsx` | `SidebarV2` | 385 | function |
-| `ui/src/components/main-content-v2/CronV2.test.tsx` | `(anonymous)` | 385 | arrow |
 | `ui/src/components/app-shell/MainAreaV2.tsx` | `MainAreaV2Content` | 381 | function |
 | `ui/src/types/annotationReference.spec.ts` | `(anonymous)` | 381 | arrow |
 | `src/tool/builtin/patentFigureProject.ts` | `createPatentFigureProjectTool` | 380 | function |

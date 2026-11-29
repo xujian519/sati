@@ -32,7 +32,9 @@ runtime map 以 identity 为 key，另以目录 `dev:ino:birthtimeNs` 索引复�
 
 Store 的 get/delete 接受 projectKey 并在 mutation 内校验 owner。Runtime list 过滤其他项目任务；delete 在任何 stop 之前验证归属，并始终使用 runtime 自身 projectKey。Manager 对无 projectKey 的跨项目同 ID 抛 `cron_task_ambiguous`，选定 runtime 后强制回传其 projectKey。
 
-HTTP delete 支持 body/query/legacy 无 projectKey：非法空 projectKey 返回 400，歧义返回 409 与稳定 code。UI 删除显式携带所选任务 projectKey。注册表路径解析在 realpath alias 之间优先选择词法精确登记，扫描结束才回退 alias。
+HTTP 的 delete 支持 body/query/legacy 无 projectKey：非法空 projectKey 返回 400，歧义返回 409 与稳定 code `cron_task_ambiguous`；同一映射覆盖 update / run-now / stop，避免同一种歧义在不同端点表现为 500。UI 的删除、立即运行与停止都显式携带所选任务 projectKey。注册表路径解析在 realpath alias 之间优先选择词法精确登记，扫描结束才回退 alias。
+
+迁移在每次启动都执行，但其失败不阻止 cron 启动：锁被占用或上次迁移被强杀留下陈旧锁时，记录一条带后果说明的 warn 并按现有目录结构继续运行，下次启动再次尝试 reconciliation。
 
 ## Alternatives considered
 
@@ -44,4 +46,4 @@ HTTP delete 支持 body/query/legacy 无 projectKey：非法空 projectKey 返�
 
 ## Consequences
 
-Unicode、Windows drive、父子项目和路径别名获得独立且可恢复的 Cron 存储；误放任务不会被其他项目列出、停止或删除。每次 Cron 启动增加一次 reconciliation I/O，这是支持后续路径规范化和崩溃恢复的有意成本。大小写相关测试在不支持对应语义的文件系统上显式 skip，不把未实测平台分支呈现为通过。
+Unicode、Windows drive、父子项目和路径别名获得独立且可恢复的 Cron 存储；误放任务不会被其他项目列出、停止或删除。每次 Cron 启动增加一次 reconciliation I/O，这是支持后续路径规范化和崩溃恢复的有意成本；若该次 reconciliation 失败，cron 仍会启动，但尚未迁移的 legacy 目录中的任务在迁移成功前不可见，由 warn 明确记录。大小写相关测试在不支持对应语义的文件系统上显式 skip，不把未实测平台分支呈现为通过。

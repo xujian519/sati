@@ -85,10 +85,20 @@ export class CronManager {
     if (!this.gateway) {
       throw new Error("CronManager.start called before bindGateway.");
     }
-    await migrateCronStores({
-      pilotHome: this.pilotHome,
-      logger: this.options.logger,
-    });
+    try {
+      await migrateCronStores({
+        pilotHome: this.pilotHome,
+        logger: this.options.logger,
+      });
+    } catch (error) {
+      // reconciliation 每次启动都抢锁；锁被占用或上次迁移被强杀留下陈旧锁时会失败。
+      // 此时不能阻止 cron 启动（否则已排定任务静默停摆），先按现有目录结构运行，
+      // 下次启动会再次尝试。降级必须可见：谁因此漏了什么写清楚。
+      this.options.logger?.warn("cron store migration failed; starting with existing stores", {
+        error: error instanceof Error ? error.message : String(error),
+        consequence: "Tasks stored under a not-yet-migrated legacy directory stay invisible until migration succeeds.",
+      });
+    }
     this.started = true;
     const projectKeys = await discoverCronProjectKeys(this.pilotHome, this.options.logger);
     for (const projectKey of projectKeys) {
@@ -275,7 +285,12 @@ export class CronManager {
       }
     }
     if (matches.length > 1) {
-      throw new Error(`Cron run identifier is ambiguous across projects: ${input.runId ?? input.taskId}`);
+      throw Object.assign(
+        new Error(`Cron run identifier is ambiguous across projects: ${input.runId ?? input.taskId}`),
+        {
+          code: "cron_task_ambiguous",
+        },
+      );
     }
     return matches[0];
   }
