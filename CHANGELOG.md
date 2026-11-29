@@ -2,6 +2,30 @@
 
 本文件按版本记录 Sati 的重要变更。桌面端版本号（`release(desktop)`）与根 `package.json` 由 `scripts/bump-version.mjs` 同步维护。
 
+## v0.5.1 - 2026-11-29
+
+> **版本目标（2026-11-29）**：0.5.0 之后完成两轮 patent 域对齐与一轮上游 parity 修复——附图能力按 deepseek-harness 分批补齐到 A–B-3（新工具、新图型、栅格化与交付清单），patent 域按 P0/P1 补齐权威性闸门、docket 缺口分类、OA 对抗链与检索评测；同期修掉网络请求响应体丢失超时/取消、Cron 项目存储串扰两类稳定性问题。
+
+### Feat
+
+- feat(patent): 附图能力对齐 deepseek-harness（批次 A–B-3）——新增 annotate / compare / manifest 三个工具与 5 类 per-call 入参，补齐 SVG→PNG 栅格化与 docx 嵌图、标号一致性归一、每图一页、渲染不变式护栏、矢量量测输出与多视图拼版；新增时序图、电路图、多面板、二维剖视四种图型（#866）
+- feat(patent): P0/P1 对齐 DSH patent 域——权威性闸门（法条引用 / 时效 / 清单审批三态）、docket 缺口分类与分诊不变量、修订摘要与 supersedes、OA 对抗链 7→14 阶段、撰写范式语料、权要错误 taxonomy（18 子类，16 可机器校验）、检索评测（MRR / nDCG / BM25 基线）、说明书大纲 HITL 闸门、公开 provider 接缝、IPC 分片二段重排（#880）
+
+### Fix
+
+- fix(network): 响应体读取阶段延续 `timeoutMs` 与父级取消，响应头返回后对端停滞不再无限挂起；保留流式读取、响应 metadata 与递归 clone 语义（#882）
+- fix(cron): 项目身份改为 realpath + SHA256 的 `v2~` 目录，Unicode / Windows drive / 路径别名不再共享存储；v1 迁移支持中断恢复，跨项目同 ID 删除返回 `cron_task_ambiguous` 与 HTTP 409（#882）
+
+### Docs
+
+- docs(patent): 外观设计二维视图明确不做，关闭 TD-PATENT-N39（#867）
+- docs(patent): patent 域描述预算重排（TD-PATENT-N38 处置）（#868）
+
+### Chore
+
+- chore(deps): 批量合并 dependabot 依赖升级（#869–#878）（#879）
+- test(patent): `~/` 展开用例改用临时 HOME，避免写真实 home 目录（#881）
+
 ## v0.5.0 - 2026-11-09
 
 > **版本目标（2026-11-09）**：专利制图从「能画得出」走向「生产可用」——引线择位改为评分加有界回溯、CAD 走 strict，附图核验的 V7 断言与投影签名口径收紧；撰写侧 A26.4 判定与权要 lint 门真正接入起草管线，锚点证据落到 A26.3 充分公开。**0.5.0 阶段目标：使专利制图达到生产可用。** 同期完成 AgentLoop 回合阶段外置与浏览器侧可选 content 旁路。
